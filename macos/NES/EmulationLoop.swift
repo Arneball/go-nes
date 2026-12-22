@@ -143,6 +143,7 @@ final class EmulationLoop: NSObject, CAMetalDisplayLinkDelegate, @unchecked Send
         next?.setRunAhead(renderer.options.runAhead ? 1 : 0)
         next?.setSpriteLimit(!renderer.options.noSpriteLimit)
         next?.setStereoWidth(renderer.options.stereoWidth)
+        next?.setVoices(renderer.options)
         paused = false
         audioRing?.removeAll()
     }
@@ -154,6 +155,7 @@ final class EmulationLoop: NSObject, CAMetalDisplayLinkDelegate, @unchecked Send
         console?.setRunAhead(options.runAhead ? 1 : 0)
         console?.setSpriteLimit(!options.noSpriteLimit)
         console?.setStereoWidth(options.stereoWidth)
+        console?.setVoices(options)
     }
 
     func onSetAudio(ring: SampleRing, sampleRate: Double) {

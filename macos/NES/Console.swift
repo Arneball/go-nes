@@ -93,6 +93,11 @@ final class Console: @unchecked Sendable {
         Int(nes_read_audio(handle, buffer.baseAddress, Int32(buffer.count / 2)))
     }
 
+    /// Sets how the sound channels sound.
+    func setVoices(triangle: TriangleVoice, pulse: PulseVoice, noise: NoiseVoice) {
+        nes_set_voices(handle, Int32(triangle.rawValue), Int32(pulse.rawValue), Int32(noise.rawValue))
+    }
+
     /// Spreads the sound channels across the stereo field: 0 mono, 1 widest.
     func setStereoWidth(_ width: Double) { nes_set_stereo_width(handle, width) }
 
@@ -101,4 +106,11 @@ final class Console: @unchecked Sendable {
 
     @discardableResult
     func load(slot: Int) -> Bool { nes_load_slot(handle, Int32(slot)) == 0 }
+}
+
+extension Console {
+    /// Applies the voices chosen in the settings.
+    func setVoices(_ options: DisplayOptions) {
+        setVoices(triangle: options.triangleVoice, pulse: options.pulseVoice, noise: options.noiseVoice)
+    }
 }

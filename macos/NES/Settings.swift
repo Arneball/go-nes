@@ -27,6 +27,24 @@ enum RegionSetting: Int, CaseIterable, Sendable {
     var name: String { ["Automatic", "NTSC (60 Hz)", "PAL (50 Hz)", "Dendy (50 Hz)"][rawValue] }
 }
 
+/// How the triangle channel (usually the bass) sounds.
+enum TriangleVoice: Int, CaseIterable, Sendable {
+    case original, smooth, sine
+    var name: String { ["Original", "Smooth", "Sine"][rawValue] }
+}
+
+/// How the two pulse channels (melody and harmony) sound.
+enum PulseVoice: Int, CaseIterable, Sendable {
+    case original, soft, warm
+    var name: String { ["Original", "Soft", "Warm"][rawValue] }
+}
+
+/// How the noise channel (drums and effects) sounds.
+enum NoiseVoice: Int, CaseIterable, Sendable {
+    case original, soft
+    var name: String { ["Original", "Soft"][rawValue] }
+}
+
 /// The settings each emulation thread needs: how to draw the picture,
 /// and how to run the console and mix its sound.
 struct DisplayOptions: Sendable, Equatable {
@@ -42,6 +60,9 @@ struct DisplayOptions: Sendable, Equatable {
     var region = RegionSetting.automatic
     /// How far apart the sound channels are placed: 0 mono, 1 widest.
     var stereoWidth = 0.5
+    var triangleVoice = TriangleVoice.original
+    var pulseVoice = PulseVoice.original
+    var noiseVoice = NoiseVoice.original
 }
 
 /// What a key can do: a controller button, or turbo A/B.
@@ -155,6 +176,9 @@ final class AppSettings {
         display.runAhead = d.bool(forKey: "runAhead")
         display.region = RegionSetting(rawValue: d.integer(forKey: "region")) ?? .automatic
         display.stereoWidth = min(max(d.object(forKey: "stereoWidth") as? Double ?? 0.5, 0), 1)
+        display.triangleVoice = TriangleVoice(rawValue: d.integer(forKey: "triangleVoice")) ?? .original
+        display.pulseVoice = PulseVoice(rawValue: d.integer(forKey: "pulseVoice")) ?? .original
+        display.noiseVoice = NoiseVoice(rawValue: d.integer(forKey: "noiseVoice")) ?? .original
         self.display = display
         volume = min(max(d.object(forKey: "volume") as? Double ?? 1, 0), 1)
         if let data = d.data(forKey: "keys"),
@@ -182,6 +206,9 @@ final class AppSettings {
         defaults.set(display.runAhead, forKey: "runAhead")
         defaults.set(display.region.rawValue, forKey: "region")
         defaults.set(display.stereoWidth, forKey: "stereoWidth")
+        defaults.set(display.triangleVoice.rawValue, forKey: "triangleVoice")
+        defaults.set(display.pulseVoice.rawValue, forKey: "pulseVoice")
+        defaults.set(display.noiseVoice.rawValue, forKey: "noiseVoice")
         defaults.set(volume, forKey: "volume")
         if let data = try? JSONEncoder().encode(bindings) {
             defaults.set(data, forKey: "keys")
