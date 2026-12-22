@@ -65,11 +65,11 @@ final class Console: @unchecked Sendable {
 
     /// The console's TV system; opening a game picks the one it was made for.
     var region: Region {
-        get { nes_region(handle) == 1 ? .pal : .ntsc }
-        set { nes_set_region(handle, newValue == .pal ? 1 : 0) }
+        get { Region(rawValue: Int(nes_region(handle))) ?? .ntsc }
+        set { nes_set_region(handle, Int32(newValue.rawValue)) }
     }
 
-    /// Frames per second: about 60.1 (NTSC) or 50.0 (PAL).
+    /// Frames per second: about 60.1 (NTSC) or 50.0 (PAL, Dendy).
     var frameRate: Double { nes_frame_rate(handle) }
 
     /// Copies the last finished frame, 256x240 RGBA, to `pixels`.

@@ -16,14 +16,15 @@ enum ScreenEffect: Int, CaseIterable, Sendable {
 }
 
 /// A console's TV system: NTSC (North America, Japan) runs at 60 frames
-/// per second, PAL (Europe, Australia) at 50.
-enum Region: Int, Sendable { case ntsc, pal }
+/// per second, PAL (Europe, Australia) at 50, and the Dendy (a Famicom
+/// clone sold in Russia) at 50 with NTSC-like timing.
+enum Region: Int, Sendable { case ntsc, pal, dendy }
 
 /// Which console a game runs on: the one it was made for, or a fixed one.
 enum RegionSetting: Int, CaseIterable, Sendable {
-    case automatic, ntsc, pal
+    case automatic, ntsc, pal, dendy
 
-    var name: String { ["Automatic", "NTSC (60 Hz)", "PAL (50 Hz)"][rawValue] }
+    var name: String { ["Automatic", "NTSC (60 Hz)", "PAL (50 Hz)", "Dendy (50 Hz)"][rawValue] }
 }
 
 /// The settings each emulation thread needs: how to draw the picture,

@@ -29,8 +29,11 @@ September 2023 (`3880f34`).
   timing, MMC3, mapper tests) with `go test ./nes`.
 - PAL consoles are emulated as well as NTSC ones: the slower CPU, 312
   scanlines, 50 frames per second and the PAL APU timing (blargg's PAL APU
-  tests pass). A game's region comes from its NES 2.0 header or its file
-  name, as in "(Europe)"; the macOS app can also force one.
+  tests pass). So is the Dendy, the Russian Famicom clone: 50 frames per
+  second with NTSC-like CPU and PPU timing and a late vblank, so NTSC
+  games keep their timing within a frame. A game's region comes from its NES 2.0
+  header or its file name, as in "(Europe)"; the macOS app can also force
+  one.
 - Expansion audio: the sound chips of the Konami VRC6 and VRC7 (an FM
   synthesizer, from Yamaha's YM2413), the MMC5 and the Sunsoft 5B are
   emulated and mixed with the APU, as on a Famicom.

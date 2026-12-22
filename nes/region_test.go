@@ -50,6 +50,7 @@ func TestRegionFromHeader(t *testing.T) {
 		{"a (USA).nes", [9]byte{0x08, 0, 0, 0, 0, 1}, PAL},     // NES 2.0 timing PAL beats the name
 		{"a (Europe).nes", [9]byte{0x08, 0, 0, 0, 0, 0}, NTSC}, // NES 2.0 timing NTSC
 		{"a (Europe).nes", [9]byte{0x08, 0, 0, 0, 0, 2}, NTSC}, // multi-region
+		{"a.nes", [9]byte{0x08, 0, 0, 0, 0, 3}, Dendy},         // NES 2.0 Dendy
 		{"a.nes", [9]byte{0, 0, 1}, PAL},                       // iNES byte 9 bit 0
 		{"a.nes", [9]byte{'D', 'i', 's', 'k', 'D', 'u', 'd', 'e', '!'}, NTSC},
 		{"a (Europe).nes", [9]byte{}, PAL}, // no header region: the name
@@ -98,5 +99,40 @@ func TestPALFrame(t *testing.T) {
 	}
 	if perFrame := float64(n.CPU.Cycles-start) / float64(frames); math.Abs(perFrame-29780.67) > 1 {
 		t.Errorf("NTSC: %.1f CPU cycles a frame, want 29780.67", perFrame)
+	}
+}
+
+// TestDendyFrame checks the Dendy's frame: PAL's 312 lines at NTSC's 3
+// dots per CPU cycle (35464 cycles a frame), with vblank starting on line
+// 291, 20 lines before the pre-render line as on NTSC.
+func TestDendyFrame(t *testing.T) {
+	c, err := NewConsole(writeROM(t, "a.nes", [9]byte{0x08, 0, 0, 0, 0, 3}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cpu, ppu := c.CPU, c.PPU
+	c.StepFrame()
+	start, frames := cpu.Cycles, 100
+	for range frames {
+		c.StepFrame()
+	}
+	if perFrame := float64(cpu.Cycles-start) / float64(frames); math.Abs(perFrame-35464) > 1 {
+		t.Errorf("%.1f CPU cycles a frame, want 35464", perFrame)
+	}
+	if rate := c.FrameRate(); math.Abs(rate-50.007) > 0.001 {
+		t.Errorf("frame rate %.4f, want 50.007", rate)
+	}
+	// vblank is clear through line 290 and set from line 291
+	for ppu.ScanLine != 290 {
+		c.Step()
+	}
+	if ppu.nmiOccurred {
+		t.Error("vblank set on line 290")
+	}
+	for ppu.ScanLine != 292 {
+		c.Step()
+	}
+	if !ppu.nmiOccurred {
+		t.Error("vblank not set by line 292")
 	}
 }

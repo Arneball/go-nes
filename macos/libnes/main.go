@@ -124,31 +124,28 @@ func nes_set_sprite_limit(h C.uintptr_t, on C.bool) {
 	get(h).console.PPU.NoSpriteLimit = !bool(on)
 }
 
-// nes_set_region makes the console an NTSC (0) or PAL (1) one. Opening a
-// game picks the region it was made for; set it before running the game.
+// nes_set_region makes the console an NTSC (0), PAL (1) or Dendy (2)
+// one. Opening a game picks the region it was made for; set it before
+// running the game.
 //
 //export nes_set_region
 func nes_set_region(h C.uintptr_t, region C.int) {
-	s := get(h)
-	if region == 1 {
-		s.console.SetRegion(nes.PAL)
-	} else {
-		s.console.SetRegion(nes.NTSC)
+	r := nes.Region(region)
+	if r != nes.PAL && r != nes.Dendy {
+		r = nes.NTSC
 	}
+	get(h).console.SetRegion(r)
 }
 
-// nes_region returns the console's region: 0 NTSC, 1 PAL.
+// nes_region returns the console's region: 0 NTSC, 1 PAL, 2 Dendy.
 //
 //export nes_region
 func nes_region(h C.uintptr_t) C.int {
-	if get(h).console.Region() == nes.PAL {
-		return 1
-	}
-	return 0
+	return C.int(get(h).console.Region())
 }
 
 // nes_frame_rate returns the console's frames per second: about 60.0988
-// (NTSC) or 50.0070 (PAL).
+// (NTSC) or 50.0070 (PAL, Dendy).
 //
 //export nes_frame_rate
 func nes_frame_rate(h C.uintptr_t) C.double {

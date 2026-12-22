@@ -9,25 +9,27 @@ import (
 // Region is the TV system a console was built for. NTSC consoles (North
 // America, Japan) run at 60 frames per second, PAL consoles (Europe,
 // Australia) at 50, with a slower CPU, a longer vertical blank and
-// different APU timing.
+// different APU timing. The Dendy, a Famicom clone sold in Russia, makes
+// a 50 Hz PAL picture from NTSC-like timing: a faster CPU than PAL's at 3
+// PPU dots a cycle, the PAL frame's 312 lines, but vblank starting 50 lines
+// late so that NTSC games keep their 20 lines of vblank, and the NTSC APU.
 // https://www.nesdev.org/wiki/Cycle_reference_chart
 type Region int
 
 const (
 	NTSC Region = iota
 	PAL
+	Dendy
 )
 
 func (r Region) String() string {
-	if r == PAL {
-		return "PAL"
-	}
-	return "NTSC"
+	return [...]string{"NTSC", "PAL", "Dendy"}[r]
 }
 
 // regionTiming holds what differs between the regions.
 type regionTiming struct {
 	cpuFrequency float64 // Hz
+	vblankLine   int     // the scanline vblank (and NMI) starts on
 	preLine      int     // the pre-render scanline; the last of the frame
 	oddFrameSkip bool    // the pre-render line is a dot shorter on odd frames
 	fifthDot     bool    // the PPU runs 16 dots per 5 CPU cycles, not 15
@@ -40,6 +42,7 @@ type regionTiming struct {
 
 var ntscTiming = regionTiming{
 	cpuFrequency: CPUFrequency,
+	vblankLine:   241,
 	preLine:      261,
 	oddFrameSkip: true,
 	noise:        noiseTable,
@@ -54,6 +57,7 @@ const PALCPUFrequency = 1662607
 
 var palTiming = regionTiming{
 	cpuFrequency: PALCPUFrequency,
+	vblankLine:   241,
 	preLine:      311,
 	fifthDot:     true,
 	noise: []uint16{
@@ -67,19 +71,39 @@ var palTiming = regionTiming{
 	frameLength4: 33254, frameLength5: 41566,
 }
 
+// DendyCPUFrequency is the Dendy's CPU clock in Hz: the PAL crystal
+// divided by 15 (PAL divides by 16).
+const DendyCPUFrequency = 1773448
+
+var dendyTiming = func() regionTiming {
+	t := ntscTiming // the NTSC APU
+	t.cpuFrequency = DendyCPUFrequency
+	t.vblankLine = 291
+	t.preLine = 311
+	t.oddFrameSkip = false
+	return t
+}()
+
 func (r Region) timing() *regionTiming {
-	if r == PAL {
+	switch r {
+	case PAL:
 		return &palTiming
+	case Dendy:
+		return &dendyTiming
 	}
 	return &ntscTiming
 }
 
 // FrameRate is the region's frames per second: 60.0988 (NTSC: 341 x 262
-// dots, less one on odd frames, 3 a CPU cycle) or 50.0070 (PAL: 341 x 312
-// dots, 3.2 a CPU cycle).
+// dots, less one on odd frames, 3 a CPU cycle), 50.0070 (PAL: 341 x 312
+// dots, 3.2 a CPU cycle) or 50.0070 (Dendy: 341 x 312 dots, 3 a CPU cycle,
+// a CPU clock 16/15 of PAL's).
 func (r Region) FrameRate() float64 {
-	if r == PAL {
+	switch r {
+	case PAL:
 		return PALCPUFrequency * 3.2 / (341 * 312)
+	case Dendy:
+		return DendyCPUFrequency * 3.0 / (341 * 312)
 	}
 	return CPUFrequency * 3 / (341*262 - 0.5)
 }

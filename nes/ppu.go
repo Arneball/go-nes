@@ -10,7 +10,7 @@ type PPU struct {
 	console *Console // reference to parent object
 
 	Cycle    int    // 0-340
-	ScanLine int    // 0-239 visible, 240 post, 241- vblank, timing.preLine (261, PAL 311) pre-render
+	ScanLine int    // 0-239 visible, then idle until timing.vblankLine (241, Dendy 291), vblank, and timing.preLine (261, PAL and Dendy 311) pre-render
 	Frame    uint64 // frame counter
 
 	// storage variables
@@ -358,7 +358,7 @@ func (ppu *PPU) readStatus() byte {
 	// being set: one dot before, the flag reads clear and is never set
 	// this frame; on the dot it is set or the next, it reads set but no
 	// NMI happens
-	if ppu.ScanLine == 241 {
+	if ppu.ScanLine == ppu.timing.vblankLine {
 		switch ppu.Cycle {
 		case 0:
 			ppu.suppressVBL = true
@@ -967,7 +967,7 @@ func (ppu *PPU) Step() {
 	}
 
 	// vblank logic
-	if ppu.ScanLine == 241 && ppu.Cycle == 1 {
+	if ppu.ScanLine == ppu.timing.vblankLine && ppu.Cycle == 1 {
 		ppu.setVerticalBlank()
 	}
 	if preLine && ppu.Cycle == 1 {

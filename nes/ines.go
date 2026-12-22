@@ -135,8 +135,8 @@ func LoadNESFile(path string) (*Cartridge, error) {
 	cartridge.NES2 = nes2
 	switch {
 	case nes2:
-		// multi-region games run as NTSC; Dendy (a PAL famiclone) as PAL
-		cartridge.timing = [4]Region{NTSC, PAL, NTSC, PAL}[header.Timing&3]
+		// multi-region games run as NTSC
+		cartridge.timing = [4]Region{NTSC, PAL, NTSC, Dendy}[header.Timing&3]
 		cartridge.timingKnown = true
 	case header.ROMSize&1 == 1 && header.Timing == 0 && header.Unused == [3]byte{}:
 		// iNES byte 9 bit 0, trusted only in a clean header (old tools

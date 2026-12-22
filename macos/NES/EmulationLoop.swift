@@ -136,6 +136,7 @@ final class EmulationLoop: NSObject, CAMetalDisplayLinkDelegate, @unchecked Send
         case .automatic: break
         case .ntsc: next?.region = .ntsc
         case .pal: next?.region = .pal
+        case .dendy: next?.region = .dendy
         }
         consoleFrameRate = next?.frameRate ?? nesFrameRate
         next?.setSampleRate(audioRate) // after the region: it depends on the CPU clock
