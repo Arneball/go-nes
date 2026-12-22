@@ -12,12 +12,14 @@ package main
 /*
 #include <stdbool.h>
 #include <stdint.h>
+#include <stdlib.h>
 */
 import "C"
 
 import (
 	"crypto/md5"
 	"encoding/binary"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -209,16 +211,71 @@ func nes_set_stereo_width(h C.uintptr_t, width C.double) {
 }
 
 // nes_set_voices sets how the sound channels sound: triangle 0 original,
-// 1 smooth, 2 sine; pulses 0 original, 1 soft, 2 warm; noise 0 original,
-// 1 soft.
+// 1 smooth, 2 sine, 3 custom; pulses 0 original, 1 soft, 2 warm, 3
+// custom; noise 0 original, 1 soft, 2 custom. Custom plays the sound set.
 //
 //export nes_set_voices
 func nes_set_voices(h C.uintptr_t, triangle, pulse, noise C.int) {
-	get(h).console.SetVoices(nes.Voices{
-		Triangle: nes.TriangleVoice(min(max(triangle, 0), 2)),
-		Pulse:    nes.PulseVoice(min(max(pulse, 0), 2)),
-		Noise:    nes.NoiseVoice(min(max(noise, 0), 1)),
-	})
+	get(h).console.SetVoices(voices(triangle, pulse, noise))
+}
+
+func voices(triangle, pulse, noise C.int) nes.Voices {
+	return nes.Voices{
+		Triangle: nes.TriangleVoice(min(max(triangle, 0), 3)),
+		Pulse:    nes.PulseVoice(min(max(pulse, 0), 3)),
+		Noise:    nes.NoiseVoice(min(max(noise, 0), 2)),
+	}
+}
+
+// soundSet decodes a sound set from JSON; a malformed one gives the
+// default.
+func soundSet(js *C.char) nes.SoundSet {
+	s := nes.DefaultSoundSet()
+	if err := json.Unmarshal([]byte(C.GoString(js)), &s); err != nil {
+		return nes.DefaultSoundSet()
+	}
+	return s
+}
+
+// jsonString returns v as a JSON C string, for the caller to free.
+func jsonString(v any) *C.char {
+	data, _ := json.Marshal(v)
+	return C.CString(string(data))
+}
+
+// nes_set_sound_set sets the design custom voices play, as JSON (see
+// nes.SoundSet).
+//
+//export nes_set_sound_set
+func nes_set_sound_set(h C.uintptr_t, js *C.char) {
+	get(h).console.SetSoundSet(soundSet(js))
+}
+
+// nes_default_sound_set returns the design that sounds like the console,
+// as JSON; the caller frees it.
+//
+//export nes_default_sound_set
+func nes_default_sound_set() *C.char {
+	return jsonString(nes.DefaultSoundSet())
+}
+
+// nes_sound_presets returns starting waves for a design, as a JSON list
+// of {name, wave}; the caller frees it.
+//
+//export nes_sound_presets
+func nes_sound_presets() *C.char {
+	return jsonString(nes.SoundPresets())
+}
+
+// nes_render_test_note plays a short phrase on a channel (0 triangle, 1
+// pulse at duty 0-3, 2 noise) with the given voices and sound set (JSON),
+// and returns it as a WAV file of *length bytes; the caller frees it.
+//
+//export nes_render_test_note
+func nes_render_test_note(js *C.char, triangle, pulse, noise, channel, duty C.int, rate C.double, length *C.int) unsafe.Pointer {
+	wav := nes.RenderTestNote(soundSet(js), voices(triangle, pulse, noise), int(channel), int(duty), float64(rate))
+	*length = C.int(len(wav))
+	return C.CBytes(wav)
 }
 
 // nes_read_audio moves up to max stereo frames produced so far to dst, as

@@ -89,8 +89,11 @@ private struct SoundSettings: View {
                 Picker("Drums (noise)", selection: $settings.display.noiseVoice) {
                     ForEach(NoiseVoice.allCases, id: \.self) { Text($0.name).tag($0) }
                 }
-                Text("Reshapes how each channel sounds; games play the same. Smooth and Sine round off the buzzy bass, Soft and Warm take the edge off the melody, and Soft calms harsh drums. Original is the console's own sound.")
+                Text("Reshapes how each channel sounds; games play the same. Smooth and Sine round off the buzzy bass, Soft and Warm take the edge off the melody, and Soft calms harsh drums. Custom plays your own design. Original is the console's own sound.")
                     .foregroundStyle(.secondary)
+                Button("Open Sound Designer…") {
+                    SoundDesignerWindowController.show()
+                }
             }
         }
         .formStyle(.grouped)

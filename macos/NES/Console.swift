@@ -98,6 +98,11 @@ final class Console: @unchecked Sendable {
         nes_set_voices(handle, Int32(triangle.rawValue), Int32(pulse.rawValue), Int32(noise.rawValue))
     }
 
+    /// Sets the design Custom voices play.
+    func setSoundSet(_ set: SoundSet) {
+        set.json.withCString { nes_set_sound_set(handle, UnsafeMutablePointer(mutating: $0)) }
+    }
+
     /// Spreads the sound channels across the stereo field: 0 mono, 1 widest.
     func setStereoWidth(_ width: Double) { nes_set_stereo_width(handle, width) }
 

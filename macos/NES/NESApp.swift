@@ -26,6 +26,8 @@ struct NESApp: App {
             CommandGroup(after: .windowArrangement) {
                 Button("Tile Game Windows") { appDelegate.windows.tileWindows() }
                     .keyboardShortcut("t", modifiers: [.command, .option])
+                Button("Sound Designer") { SoundDesignerWindowController.show() }
+                    .keyboardShortcut("d", modifiers: [.command, .option])
             }
             CommandMenu("Console") {
                 ConsoleCommands(windows: appDelegate.windows)
