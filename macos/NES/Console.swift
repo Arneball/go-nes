@@ -87,10 +87,14 @@ final class Console: @unchecked Sendable {
     /// Nudges the sample rate without resetting the filters.
     func adjustSampleRate(_ rate: Double) { nes_adjust_sample_rate(handle, rate) }
 
-    /// Moves samples produced so far into `buffer`; returns how many.
+    /// Moves stereo frames produced so far into `buffer`, as interleaved
+    /// left and right samples; returns how many frames.
     func readAudio(into buffer: UnsafeMutableBufferPointer<Float>) -> Int {
-        Int(nes_read_audio(handle, buffer.baseAddress, Int32(buffer.count)))
+        Int(nes_read_audio(handle, buffer.baseAddress, Int32(buffer.count / 2)))
     }
+
+    /// Spreads the sound channels across the stereo field: 0 mono, 1 widest.
+    func setStereoWidth(_ width: Double) { nes_set_stereo_width(handle, width) }
 
     @discardableResult
     func save(slot: Int) -> Bool { nes_save_slot(handle, Int32(slot)) == 0 }

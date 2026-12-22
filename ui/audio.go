@@ -10,26 +10,26 @@ import (
 
 const (
 	audioSampleRate   = 44100
-	audioBytesPerSamp = 4 // float32, mono
+	audioBytesPerSamp = 8 // float32 left and right
 )
 
 type Audio struct {
 	context    *oto.Context
 	player     *oto.Player
 	sampleRate float64
-	channel    chan float32
+	channel    chan [2]float32
 }
 
 func NewAudio() *Audio {
 	a := Audio{}
-	a.channel = make(chan float32, audioSampleRate)
+	a.channel = make(chan [2]float32, audioSampleRate)
 	return &a
 }
 
 func (a *Audio) Start() error {
 	context, ready, err := oto.NewContext(&oto.NewContextOptions{
 		SampleRate:   audioSampleRate,
-		ChannelCount: 1,
+		ChannelCount: 2,
 		Format:       oto.FormatFloat32LE,
 		BufferSize:   50 * time.Millisecond,
 	})
@@ -71,12 +71,13 @@ func (a *Audio) Stop() error {
 func (a *Audio) Read(p []byte) (int, error) {
 	n := len(p) / audioBytesPerSamp
 	for i := range n {
-		var sample float32
+		var sample [2]float32
 		select {
 		case sample = <-a.channel:
 		default:
 		}
-		binary.LittleEndian.PutUint32(p[i*audioBytesPerSamp:], math.Float32bits(sample))
+		binary.LittleEndian.PutUint32(p[i*audioBytesPerSamp:], math.Float32bits(sample[0]))
+		binary.LittleEndian.PutUint32(p[i*audioBytesPerSamp+4:], math.Float32bits(sample[1]))
 	}
 	return n * audioBytesPerSamp, nil
 }

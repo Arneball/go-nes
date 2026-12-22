@@ -28,7 +28,7 @@ enum RegionSetting: Int, CaseIterable, Sendable {
 }
 
 /// The settings each emulation thread needs: how to draw the picture,
-/// and how to run the console.
+/// and how to run the console and mix its sound.
 struct DisplayOptions: Sendable, Equatable {
     var upscaler = Upscaler.sharp
     var effect = ScreenEffect.none
@@ -40,6 +40,8 @@ struct DisplayOptions: Sendable, Equatable {
     var runAhead = false
     /// The console games run on, when opened.
     var region = RegionSetting.automatic
+    /// How far apart the sound channels are placed: 0 mono, 1 widest.
+    var stereoWidth = 0.5
 }
 
 /// What a key can do: a controller button, or turbo A/B.
@@ -152,6 +154,7 @@ final class AppSettings {
         display.noSpriteLimit = d.object(forKey: "noSpriteLimit") as? Bool ?? true
         display.runAhead = d.bool(forKey: "runAhead")
         display.region = RegionSetting(rawValue: d.integer(forKey: "region")) ?? .automatic
+        display.stereoWidth = min(max(d.object(forKey: "stereoWidth") as? Double ?? 0.5, 0), 1)
         self.display = display
         volume = min(max(d.object(forKey: "volume") as? Double ?? 1, 0), 1)
         if let data = d.data(forKey: "keys"),
@@ -178,6 +181,7 @@ final class AppSettings {
         defaults.set(display.noSpriteLimit, forKey: "noSpriteLimit")
         defaults.set(display.runAhead, forKey: "runAhead")
         defaults.set(display.region.rawValue, forKey: "region")
+        defaults.set(display.stereoWidth, forKey: "stereoWidth")
         defaults.set(volume, forKey: "volume")
         if let data = try? JSONEncoder().encode(bindings) {
             defaults.set(data, forKey: "keys")

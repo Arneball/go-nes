@@ -142,6 +142,7 @@ final class EmulationLoop: NSObject, CAMetalDisplayLinkDelegate, @unchecked Send
         next?.setSampleRate(audioRate) // after the region: it depends on the CPU clock
         next?.setRunAhead(renderer.options.runAhead ? 1 : 0)
         next?.setSpriteLimit(!renderer.options.noSpriteLimit)
+        next?.setStereoWidth(renderer.options.stereoWidth)
         paused = false
         audioRing?.removeAll()
     }
@@ -152,6 +153,7 @@ final class EmulationLoop: NSObject, CAMetalDisplayLinkDelegate, @unchecked Send
         renderer.options = options
         console?.setRunAhead(options.runAhead ? 1 : 0)
         console?.setSpriteLimit(!options.noSpriteLimit)
+        console?.setStereoWidth(options.stereoWidth)
     }
 
     func onSetAudio(ring: SampleRing, sampleRate: Double) {
@@ -186,8 +188,8 @@ final class EmulationLoop: NSObject, CAMetalDisplayLinkDelegate, @unchecked Send
                     renderer.uploadFrame()
                 }
                 if let ring = audioRing {
-                    while case let count = console.readAudio(into: audioScratch), count > 0 {
-                        ring.push(UnsafeBufferPointer(rebasing: audioScratch[..<count]))
+                    while case let frames = console.readAudio(into: audioScratch), frames > 0 {
+                        ring.push(UnsafeBufferPointer(rebasing: audioScratch[..<(2 * frames)]))
                     }
                     // A burst after a stall (e.g. while a game loads) would
                     // delay sound for many seconds at the gentle rate

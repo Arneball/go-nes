@@ -57,22 +57,25 @@ func init() {
 
 type APU struct {
 	console     *Console
-	channel     chan float32
-	sampleRate  float64 // CPU cycles per audio sample (0: no audio)
-	muted       bool    // no samples are produced (while running ahead)
-	sampleClock float64 // CPU cycles since the last sample
+	channel     chan [2]float32 // stereo samples: left, right
+	sampleRate  float64         // CPU cycles per audio sample (0: no audio)
+	muted       bool            // no samples are produced (while running ahead)
+	sampleTime  float64         // the current cycle's time, in output samples
+	nextSample  int64           // the next sample to send
+	left, right bandLimiter
+	filters     [2]FilterChain
+	mixer       mixer
 	pulse1      Pulse
 	pulse2      Pulse
 	triangle    Triangle
 	noise       Noise
 	dmc         DMC
 	cycle       uint64
-	framePeriod byte // 4 or 5 step sequence
-	frameCycle  int  // CPU cycles since the sequencer was reset
-	irqInhibit  bool // $4017 bit 6
-	frameIRQ    bool // frame interrupt flag ($4015 bit 6)
-	resetDelay  int  // CPU cycles until a $4017 write resets the sequencer
-	filterChain FilterChain
+	framePeriod byte           // 4 or 5 step sequence
+	frameCycle  int            // CPU cycles since the sequencer was reset
+	irqInhibit  bool           // $4017 bit 6
+	frameIRQ    bool           // frame interrupt flag ($4015 bit 6)
+	resetDelay  int            // CPU cycles until a $4017 write resets the sequencer
 	expansion   expansionAudio // the cartridge's sound chip, if any
 	timing      *regionTiming
 }
@@ -138,22 +141,62 @@ func (apu *APU) Step() {
 	apu.triangle.length.apply(&apu.triangle.lengthValue, &apu.triangle.lengthEnabled)
 	apu.noise.length.apply(&apu.noise.lengthValue, &apu.noise.lengthEnabled)
 	if apu.sampleRate > 0 && !apu.muted {
-		apu.sampleClock++
-		if apu.sampleClock >= apu.sampleRate {
-			apu.sampleClock -= apu.sampleRate
+		apu.mix()
+		apu.sampleTime += 1 / apu.sampleRate
+		for apu.nextSample < int64(apu.sampleTime) {
 			apu.sendSample()
 		}
 	}
 }
 
+// startSamples restarts sample output at rate CPU cycles per sample, with
+// fresh filters for sampleRate samples per second.
+func (apu *APU) startSamples(rate, sampleRate float64) {
+	apu.sampleRate = rate
+	apu.sampleTime, apu.nextSample = 0, 0
+	apu.left, apu.right = bandLimiter{}, bandLimiter{}
+	for i := range apu.filters {
+		apu.filters[i] = FilterChain{
+			HighPassFilter(float32(sampleRate), 90),
+			HighPassFilter(float32(sampleRate), 440),
+			LowPassFilter(float32(sampleRate), 14000),
+		}
+	}
+	apu.mixer.changed = true
+}
+
 func (apu *APU) sendSample() {
-	output := apu.filterChain.Step(apu.output())
+	i := apu.nextSample
+	apu.nextSample++
+	sample := [2]float32{
+		apu.filters[0].Step(apu.left.take(i)),
+		apu.filters[1].Step(apu.right.take(i)),
+	}
 	select {
-	case apu.channel <- output:
+	case apu.channel <- sample:
 	default:
 	}
 }
 
+// mix feeds the channels' current output to the band limiters, panned.
+func (apu *APU) mix() {
+	m := &apu.mixer
+	levels := [5]byte{apu.pulse1.output(), apu.pulse2.output(),
+		apu.triangle.output(), apu.noise.output(), apu.dmc.output()}
+	var exp float32
+	if apu.expansion != nil {
+		exp = apu.expansion.audioOutput()
+	}
+	if levels == m.levels && exp == m.exp && !m.changed {
+		return
+	}
+	m.levels, m.exp, m.changed = levels, exp, false
+	l, r := m.mix(levels, exp)
+	apu.left.set(apu.sampleTime, l)
+	apu.right.set(apu.sampleTime, r)
+}
+
+// output is the mono mix of all channels, as on the console.
 func (apu *APU) output() float32 {
 	p1 := apu.pulse1.output()
 	p2 := apu.pulse2.output()
@@ -1001,4 +1044,65 @@ func (d *DMC) stepShifter() {
 
 func (d *DMC) output() byte {
 	return d.value
+}
+
+// The stereo mixer. The console mixes its channels to mono through two
+// non-linear resistor networks: one for the pulses, one for the triangle,
+// noise and DMC. To pan the channels, each group's output is split among
+// its channels in proportion to their linear contributions, which keeps
+// the non-linearity and gives exactly the console's mono mix when
+// nothing is panned.
+
+// Pan positions at full stereo width, from -1 (left) to 1 (right): pulse
+// 1, pulse 2, triangle, noise, DMC, expansion sound.
+var stereoLayout = [6]float32{-0.6, 0.6, 0, 0.25, -0.25, 0}
+
+type mixer struct {
+	gains   [2][6]float32 // left and right gain per channel
+	stereo  bool          // any channel panned
+	levels  [5]byte       // the last levels mixed
+	exp     float32
+	changed bool // the gains changed since the last mix
+}
+
+// setWidth spreads the channels across the stereo field: 0 is mono, 1 the
+// full stereoLayout.
+func (m *mixer) setWidth(width float32) {
+	m.stereo = width != 0
+	for i, pan := range stereoLayout {
+		p := min(max(pan*width, -1), 1)
+		// balance law: the near side keeps full level, the far side fades
+		m.gains[0][i] = min(1, 1-p)
+		m.gains[1][i] = min(1, 1+p)
+	}
+	m.changed = true
+}
+
+// the channels' linear output per level step (NESdev wiki, APU Mixer)
+var mixWeights = [5]float32{0.00752, 0.00752, 0.00851, 0.00494, 0.00335}
+
+func (m *mixer) mix(levels [5]byte, exp float32) (left, right float32) {
+	pulse := pulseTable[levels[0]+levels[1]]
+	tnd := tndTable[3*int(levels[2])+2*int(levels[3])+int(levels[4])]
+	if !m.stereo {
+		mono := pulse + tnd + exp
+		return mono, mono
+	}
+	var lin [5]float32
+	for i, v := range levels {
+		lin[i] = float32(v) * mixWeights[i]
+	}
+	// scale each group's linear parts to its non-linear total
+	var scale [5]float32
+	if s := lin[0] + lin[1]; s > 0 {
+		scale[0], scale[1] = pulse/s, pulse/s
+	}
+	if s := lin[2] + lin[3] + lin[4]; s > 0 {
+		scale[2], scale[3], scale[4] = tnd/s, tnd/s, tnd/s
+	}
+	for i := range lin {
+		left += lin[i] * scale[i] * m.gains[0][i]
+		right += lin[i] * scale[i] * m.gains[1][i]
+	}
+	return left + exp*m.gains[0][5], right + exp*m.gains[1][5]
 }

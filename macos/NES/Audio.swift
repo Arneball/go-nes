@@ -1,21 +1,21 @@
 import AVFoundation
 import Synchronization
 
-/// A single-producer, single-consumer queue of samples. The emulation
-/// thread pushes; the audio render thread pops, without locks or
-/// allocation. Only the consumer moves `head`: the producer asks it to
-/// drop samples through `drop`.
+/// A single-producer, single-consumer queue of stereo frames (a left and
+/// a right sample). The emulation thread pushes; the audio render thread
+/// pops, without locks or allocation. Only the consumer moves `head`: the
+/// producer asks it to drop frames through `drop`. Counts are in frames.
 final class SampleRing: @unchecked Sendable {
-    private let storage: UnsafeMutablePointer<Float>
+    private let storage: UnsafeMutablePointer<Float> // interleaved left, right
     private let capacity: Int
-    private let head = Atomic<Int>(0) // next sample to read (consumer)
-    private let tail = Atomic<Int>(0) // next slot to write (producer)
-    private let drop = Atomic<Int>(0) // samples the consumer should skip
+    private let head = Atomic<Int>(0) // next frame to read (consumer)
+    private let tail = Atomic<Int>(0) // next frame to write (producer)
+    private let drop = Atomic<Int>(0) // frames the consumer should skip
 
     init(capacity: Int) {
         self.capacity = capacity
-        storage = .allocate(capacity: capacity)
-        storage.initialize(repeating: 0, count: capacity)
+        storage = .allocate(capacity: 2 * capacity)
+        storage.initialize(repeating: 0, count: 2 * capacity)
     }
 
     deinit { storage.deallocate() }
@@ -24,27 +24,33 @@ final class SampleRing: @unchecked Sendable {
         tail.load(ordering: .acquiring) - head.load(ordering: .acquiring)
     }
 
-    /// Pushes as many samples as fit; drops the rest.
+    /// Pushes as many frames as fit, from interleaved samples; drops the rest.
     func push(_ samples: UnsafeBufferPointer<Float>) {
         let t = tail.load(ordering: .relaxed)
         let free = capacity - (t - head.load(ordering: .acquiring))
-        let n = min(free, samples.count)
+        let n = min(free, samples.count / 2)
         for i in 0..<n {
-            storage[(t + i) % capacity] = samples[i]
+            let slot = 2 * ((t + i) % capacity)
+            storage[slot] = samples[2 * i]
+            storage[slot + 1] = samples[2 * i + 1]
         }
         tail.store(t + n, ordering: .releasing)
     }
 
-    /// Fills `out`, padding with silence when the queue runs dry.
-    func pop(into out: UnsafeMutableBufferPointer<Float>) {
+    /// Fills `left` and `right` (the same length), padding with silence
+    /// when the queue runs dry.
+    func pop(left: UnsafeMutableBufferPointer<Float>, right: UnsafeMutableBufferPointer<Float>) {
         let available = tail.load(ordering: .acquiring) - head.load(ordering: .relaxed)
         let h = head.load(ordering: .relaxed) + min(drop.exchange(0, ordering: .relaxed), available)
-        let n = min(tail.load(ordering: .acquiring) - h, out.count)
+        let n = min(tail.load(ordering: .acquiring) - h, left.count)
         for i in 0..<n {
-            out[i] = storage[(h + i) % capacity]
+            let slot = 2 * ((h + i) % capacity)
+            left[i] = storage[slot]
+            right[i] = storage[slot + 1]
         }
-        for i in n..<out.count {
-            out[i] = 0
+        for i in n..<left.count {
+            left[i] = 0
+            right[i] = 0
         }
         head.store(h + n, ordering: .releasing)
     }
@@ -79,7 +85,7 @@ final class AudioChannel {
     }
 }
 
-/// Mixes the games' mono output to the default output device. One engine
+/// Mixes the games' stereo output to the default output device. One engine
 /// serves every window; each game plays through its own AudioChannel.
 @MainActor
 final class AudioMixer {
@@ -101,7 +107,8 @@ final class AudioMixer {
 
     /// Adds a channel to the mix, starting the engine if needed.
     func makeChannel() -> AudioChannel? {
-        guard let format = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 1) else {
+        // the standard format is non-interleaved: one buffer per side
+        guard let format = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 2) else {
             return nil
         }
         let ring = SampleRing(capacity: 16384)
@@ -132,12 +139,12 @@ final class AudioMixer {
     private nonisolated static func makeSource(format: AVAudioFormat, ring: SampleRing) -> AVAudioSourceNode {
         AVAudioSourceNode(format: format) { _, _, frameCount, audioBufferList in
             let buffers = UnsafeMutableAudioBufferListPointer(audioBufferList)
-            for buffer in buffers {
-                let samples = UnsafeMutableBufferPointer(
-                    start: buffer.mData?.assumingMemoryBound(to: Float.self),
+            func side(_ i: Int) -> UnsafeMutableBufferPointer<Float> {
+                UnsafeMutableBufferPointer(
+                    start: buffers[min(i, buffers.count - 1)].mData?.assumingMemoryBound(to: Float.self),
                     count: Int(frameCount))
-                ring.pop(into: samples)
             }
+            ring.pop(left: side(0), right: side(1))
             return noErr
         }
     }

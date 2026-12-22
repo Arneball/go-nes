@@ -165,35 +165,38 @@ func (console *Console) SetButtons2(buttons [8]bool) {
 	console.Controller2.SetButtons(buttons)
 }
 
-func (console *Console) SetAudioChannel(channel chan float32) {
+// SetAudioChannel sets where the APU sends its samples: stereo pairs,
+// left then right. Samples are dropped when the channel is full.
+func (console *Console) SetAudioChannel(channel chan [2]float32) {
 	console.APU.channel = channel
+}
+
+// SetStereoWidth spreads the sound channels across the stereo field, as
+// the console's single output can't: 0 is mono, as on the console; 1
+// puts the pulses well apart, the noise and DMC a little to the sides,
+// and the triangle and any cartridge sound in the middle.
+func (console *Console) SetStereoWidth(width float64) {
+	console.APU.mixer.setWidth(float32(min(max(width, 0), 1)))
 }
 
 // AdjustAudioSampleRate changes how many samples per emulated second the
 // APU produces, without resetting its filters, to keep the audio output
 // fed when the emulation runs slightly off the NES's own speed.
 func (console *Console) AdjustAudioSampleRate(sampleRate float64) {
-	if sampleRate > 0 && console.APU.filterChain != nil {
+	if sampleRate > 0 && console.APU.sampleRate > 0 {
 		console.APU.sampleRate = console.CPUFrequency() / sampleRate
 	}
 }
 
+// SetAudioSampleRate starts sound output at sampleRate samples per
+// second, or turns it off with 0.
 func (console *Console) SetAudioSampleRate(sampleRate float64) {
-	if sampleRate == 0 {
+	if sampleRate <= 0 {
 		console.APU.sampleRate = 0
+		return
 	}
-	if sampleRate != 0 {
-		// Convert samples per second to cpu steps per sample
-		console.APU.sampleRate = console.CPUFrequency() / sampleRate
-		// Initialize filters
-		console.APU.filterChain = FilterChain{
-			HighPassFilter(float32(sampleRate), 90),
-			HighPassFilter(float32(sampleRate), 440),
-			LowPassFilter(float32(sampleRate), 14000),
-		}
-	} else {
-		console.APU.filterChain = nil
-	}
+	// CPU cycles per sample
+	console.APU.startSamples(console.CPUFrequency()/sampleRate, sampleRate)
 }
 
 // RunAhead shows what the next frames would look like: it runs frames

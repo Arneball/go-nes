@@ -67,6 +67,7 @@ func (view *GameView) Enter() {
 	view.director.SetTitle(view.title)
 	view.console.SetAudioChannel(view.director.audio.channel)
 	view.console.SetAudioSampleRate(view.director.audio.sampleRate)
+	view.console.SetStereoWidth(view.director.settings.Stereo)
 	view.director.window.SetKeyCallback(view.onKey)
 	view.load(-1)
 }

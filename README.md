@@ -34,6 +34,12 @@ September 2023 (`3880f34`).
   games keep their timing within a frame. A game's region comes from its NES 2.0
   header or its file name, as in "(Europe)"; the macOS app can also force
   one.
+- Sound is resampled band-limited: every change in the APU's output is
+  placed at its exact time as a smoothed step, instead of taking every
+  37th value, which folded high notes and noise back down as whistling
+  tones (aliasing drops from -9 dB to -69 dB on a high pulse note). The
+  output is stereo, with the channels placed apart by an adjustable width;
+  at 0 it is the console's mono mix.
 - Expansion audio: the sound chips of the Konami VRC6 and VRC7 (an FM
   synthesizer, from Yamaha's YM2413), the MMC5 and the Sunsoft 5B are
   emulated and mixed with the APU, as on a Famicom.

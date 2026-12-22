@@ -31,6 +31,7 @@ const (
 	itemColorize
 	itemOverscan
 	itemVolume
+	itemStereo
 	itemControls
 	itemSave
 	itemLoad
@@ -96,6 +97,7 @@ func (m *SystemMenu) settings() *Settings {
 func (m *SystemMenu) changed() {
 	d := m.view.director
 	d.audio.SetVolume(d.settings.Volume)
+	m.view.console.SetStereoWidth(d.settings.Stereo)
 	d.settings.Save()
 }
 
@@ -234,6 +236,8 @@ func (m *SystemMenu) adjust(dir int) {
 		s.CropOverscan = !s.CropOverscan
 	case itemVolume:
 		s.Volume = min(max(s.Volume+float64(dir)*0.1, 0), 1)
+	case itemStereo:
+		s.Stereo = min(max(s.Stereo+float64(dir)*0.25, 0), 1)
 	case itemSave, itemLoad:
 		m.slot = (m.slot + dir + 10) % 10
 		m.message = ""
@@ -350,6 +354,11 @@ func (m *SystemMenu) label(item menuItem) (string, string) {
 		return "Crop overscan", "Off"
 	case itemVolume:
 		return "Volume", fmt.Sprintf("%d%%", int(s.Volume*100+0.5))
+	case itemStereo:
+		if s.Stereo == 0 {
+			return "Stereo", "Mono"
+		}
+		return "Stereo", fmt.Sprintf("%d%%", int(s.Stereo*100+0.5))
 	case itemControls:
 		return "Controls", ""
 	case itemSave:
