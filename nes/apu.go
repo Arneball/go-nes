@@ -271,8 +271,9 @@ func (apu *APU) stepTimer() {
 	if apu.cycle%2 == 0 {
 		apu.pulse1.stepTimer()
 		apu.pulse2.stepTimer()
-		apu.noise.stepTimer()
 	}
+	// the noise and DMC periods are in CPU cycles
+	apu.noise.stepTimer()
 	apu.dmc.stepTimer()
 	apu.triangle.stepTimer()
 }
@@ -852,9 +853,11 @@ func (n *Noise) writeLength(value byte) {
 	n.envelopeStart = true
 }
 
+// stepTimer runs one CPU cycle: the shift register clocks every
+// timerPeriod cycles.
 func (n *Noise) stepTimer() {
 	if n.timerValue == 0 {
-		n.timerValue = n.timerPeriod
+		n.timerValue = n.timerPeriod - 1
 		var shift byte
 		if n.mode {
 			shift = 6

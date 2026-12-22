@@ -40,6 +40,8 @@ September 2023 (`3880f34`).
   tones (aliasing drops from -9 dB to -69 dB on a high pulse note). The
   output is stereo, with the channels placed apart by an adjustable width;
   at 0 it is the console's mono mix.
+- The noise channel plays at its correct pitch: its shift register was
+  clocked at about half the rate the period table gives.
 - Expansion audio: the sound chips of the Konami VRC6 and VRC7 (an FM
   synthesizer, from Yamaha's YM2413), the MMC5 and the Sunsoft 5B are
   emulated and mixed with the APU, as on a Famicom.
