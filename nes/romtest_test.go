@@ -91,6 +91,9 @@ func runTestROM(t *testing.T, rom string) (string, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if strings.HasPrefix(rom, "pal_") {
+		console.SetRegion(PAL) // tests for a PAL console
+	}
 	if want, ok := screenPassCRC[rom]; ok {
 		return runScreenROM(console, want)
 	}

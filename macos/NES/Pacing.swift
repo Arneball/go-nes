@@ -3,7 +3,8 @@ import Foundation
 // Frame pacing, ported from ui/pacing.go.
 
 /// The NTSC NES's frame rate: 341 x 262 PPU dots per frame, less the dot
-/// skipped on every other frame, at 3 dots per CPU cycle.
+/// skipped on every other frame, at 3 dots per CPU cycle. A PAL console's
+/// is about 50.007 (Console.frameRate).
 let nesFrameRate = 1_789_773.0 * 3 / (341 * 262 - 0.5)
 
 /// How close (relative) the display's refresh rate, or a whole fraction of
@@ -14,19 +15,21 @@ private let lockTolerance = 0.01
 private let maxFramesPerUpdate = 4
 
 /// Returns the time between NES frames on a display with the given refresh
-/// rate, and the resulting emulation speed relative to a real NES. Near a
-/// multiple of the NES rate (60, 120 Hz) the emulation runs one frame per
-/// that many refreshes so frames don't drift against the display.
-func frameTime(forRefresh refresh: Double) -> (frameTime: Double, speed: Double) {
+/// rate, for a console with the given frame rate, and the resulting
+/// emulation speed relative to the real console. Near a multiple of the
+/// console's rate (60, 120 Hz for NTSC; 50, 100 Hz for PAL) the emulation
+/// runs one frame per that many refreshes so frames don't drift against
+/// the display.
+func frameTime(forRefresh refresh: Double, frameRate: Double = nesFrameRate) -> (frameTime: Double, speed: Double) {
     if refresh > 0 {
         for k in 1...4 {
-            if abs(refresh / Double(k) - nesFrameRate) / nesFrameRate < lockTolerance {
+            if abs(refresh / Double(k) - frameRate) / frameRate < lockTolerance {
                 let frameTime = Double(k) / refresh
-                return (frameTime, (1 / nesFrameRate) / frameTime)
+                return (frameTime, (1 / frameRate) / frameTime)
             }
         }
     }
-    return (1 / nesFrameRate, 1)
+    return (1 / frameRate, 1)
 }
 
 /// Schedules NES frames on a fixed timeline: frame i is due at

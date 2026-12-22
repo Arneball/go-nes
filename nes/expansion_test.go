@@ -13,6 +13,11 @@ import (
 // bank filled with its own number, and a program that only waits.
 func newCartConsole(t *testing.T, mapper int) *Console {
 	t.Helper()
+	return loadROM(t, cartImage(mapper))
+}
+
+// cartImage returns newCartConsole's ROM file.
+func cartImage(mapper int) []byte {
 	prg := make([]byte, 128*1024)
 	for i := range prg {
 		prg[i] = byte(i / 0x2000)
@@ -28,8 +33,14 @@ func newCartConsole(t *testing.T, mapper int) *Console {
 	}
 	header := []byte{'N', 'E', 'S', 0x1A, byte(len(prg) / 0x4000), byte(len(chr) / 0x2000),
 		byte(mapper&0x0F) << 4, byte(mapper & 0xF0), 0, 0, 0, 0, 0, 0, 0, 0}
+	return append(append(header, prg...), chr...)
+}
+
+// loadROM writes a ROM file and opens it.
+func loadROM(t *testing.T, data []byte) *Console {
+	t.Helper()
 	path := filepath.Join(t.TempDir(), "cart.nes")
-	if err := os.WriteFile(path, append(append(header, prg...), chr...), 0644); err != nil {
+	if err := os.WriteFile(path, data, 0644); err != nil {
 		t.Fatal(err)
 	}
 	console, err := NewConsole(path)
@@ -240,6 +251,7 @@ func TestMMC5Audio(t *testing.T) {
 	a.write(0x5000, 0xBF) // duty 2, length halted, constant volume 15
 	a.write(0x5002, 3)    // a period below 8 still plays
 	a.write(0x5003, 0)
+	a.clock() // the write's CPU cycle ends
 	if a.readStatus() != 1 {
 		t.Fatalf("$5015 reads %d, want 1", a.readStatus())
 	}
@@ -349,6 +361,7 @@ func TestExpansionAudioSaveState(t *testing.T) {
 	}{
 		{24, [][2]uint16{{0x9000, 0x3A}, {0x9001, 0x37}, {0x9002, 0x81}, {0xB000, 0x0B}, {0xB001, 0x55}, {0xB002, 0x80}}},
 		{5, [][2]uint16{{0x5015, 3}, {0x5000, 0x93}, {0x5002, 0x80}, {0x5003, 0x08}, {0x5004, 0x5F}, {0x5006, 0x21}, {0x5007, 0x01}, {0x5011, 0x60}}},
+		{85, [][2]uint16{{0x9010, 0x30}, {0x9030, 0x20}, {0x9010, 0x10}, {0x9030, 0x80}, {0x9010, 0x20}, {0x9030, 0x19}, {0x9010, 0x31}, {0x9030, 0x72}, {0x9010, 0x11}, {0x9030, 0xC0}, {0x9010, 0x21}, {0x9030, 0x16}}},
 		{69, [][2]uint16{{0xC000, 0}, {0xE000, 0x40}, {0xC000, 6}, {0xE000, 7}, {0xC000, 7}, {0xE000, 0x30}, {0xC000, 8}, {0xE000, 0x1F}, {0xC000, 9}, {0xE000, 12}, {0xC000, 0x0B}, {0xE000, 3}, {0xC000, 0x0D}, {0xE000, 0x0E}}},
 	} {
 		c := newCartConsole(t, tc.mapper)

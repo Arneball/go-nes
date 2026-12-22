@@ -14,6 +14,10 @@ type Cartridge struct {
 	NES2      bool // the file has a NES 2.0 header
 	Submapper byte // NES 2.0 submapper number
 
+	// the region the header gives, if it gives one
+	timing      Region
+	timingKnown bool
+
 	// NameTables maps each of the four nametables to a 1 KiB page of
 	// nametable memory when Mirror is MirrorCustom
 	NameTables [4]byte

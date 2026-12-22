@@ -12,6 +12,9 @@ author's documentation in the source repository for details.
 Not included: `cpu_dummy_reads` (reports only on screen; the same check is
 covered by `instr_misc/03-dummy_reads`).
 
+`pal_apu_tests/` (blargg, same source) tests the PAL APU's frame sequencer
+timing; the test runs them on a PAL console.
+
 `mmc3_test_2/` (blargg, same source) tests the MMC3 scanline counter and
 IRQ. `6-MMC3_alt` tests the older revision A chip and is a known failure:
 the emulator implements revision B, like most games' chips.

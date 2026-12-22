@@ -20,21 +20,23 @@ const lockTolerance = 0.01
 const maxFramesPerUpdate = 4
 
 // frameTimeFor returns the time between NES frames on a display with the
-// given refresh rate, and the resulting emulation speed relative to a real
-// NES. When the refresh rate is close to a multiple of the NES's (60, 120,
-// 240 Hz) the emulation runs exactly one frame per that many refreshes, so
-// frames do not drift against the display and each is shown equally long;
-// otherwise it runs at the NES's own rate.
-func frameTimeFor(refresh float64) (float64, float64) {
+// given refresh rate, for a console with the given frame rate (nesFrameRate,
+// or about 50.007 for PAL), and the resulting emulation speed relative to
+// the real console. When the refresh rate is close to a multiple of the
+// console's (60, 120, 240 Hz for NTSC) the emulation runs exactly one
+// frame per that many refreshes, so frames do not drift against the
+// display and each is shown equally long; otherwise it runs at the
+// console's own rate.
+func frameTimeFor(refresh, frameRate float64) (float64, float64) {
 	if refresh > 0 {
 		for k := 1; k <= 4; k++ {
-			if math.Abs(refresh/float64(k)-nesFrameRate)/nesFrameRate < lockTolerance {
+			if math.Abs(refresh/float64(k)-frameRate)/frameRate < lockTolerance {
 				frameTime := float64(k) / refresh
-				return frameTime, (1 / nesFrameRate) / frameTime
+				return frameTime, (1 / frameRate) / frameTime
 			}
 		}
 	}
-	return 1 / nesFrameRate, 1
+	return 1 / frameRate, 1
 }
 
 // framePacer schedules NES frames on a fixed timeline: frame i is due at

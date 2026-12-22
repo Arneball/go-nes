@@ -384,7 +384,7 @@ func (m *Mapper5) fetching() (rendering, background bool) {
 	if ppu.flagShowBackground == 0 && ppu.flagShowSprites == 0 {
 		return false, false
 	}
-	if ppu.ScanLine >= 240 && ppu.ScanLine != 261 {
+	if ppu.ScanLine >= 240 && ppu.ScanLine != ppu.timing.preLine {
 		return false, false
 	}
 	return true, ppu.Cycle <= 256 || ppu.Cycle >= 321 && ppu.Cycle <= 336
@@ -466,7 +466,7 @@ func (m *Mapper5) splitTile() bool {
 	if ppu.Cycle >= 321 {
 		tile = (ppu.Cycle - 321) / 8
 		line++
-		if line > 261 {
+		if line > ppu.timing.preLine {
 			line = 0
 		}
 	} else {

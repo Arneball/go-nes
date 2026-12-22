@@ -242,6 +242,8 @@ func (a *mmc5Audio) readStatus() byte {
 }
 
 func (a *mmc5Audio) clock() {
+	defer a.pulse1.length.apply(&a.pulse1.lengthValue, &a.pulse1.lengthEnabled)
+	defer a.pulse2.length.apply(&a.pulse2.lengthValue, &a.pulse2.lengthEnabled)
 	if a.odd {
 		a.pulse1.stepTimer()
 		a.pulse2.stepTimer()

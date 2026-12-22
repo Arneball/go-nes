@@ -70,6 +70,8 @@ func NewMapper(console *Console) (Mapper, error) {
 		return NewMapper9(console, true), nil
 	case 11:
 		return NewMapper11(console), nil
+	case 21, 22, 23, 25:
+		return NewMapper21(console), nil
 	case 24:
 		return NewMapper24(console, false), nil
 	case 26:
@@ -86,6 +88,8 @@ func NewMapper(console *Console) (Mapper, error) {
 		return NewMapper69(console), nil
 	case 78:
 		return NewMapper78(console), nil
+	case 85:
+		return NewMapper85(console), nil
 	case 118:
 		return NewMapper4(console, true), nil
 	case 180:

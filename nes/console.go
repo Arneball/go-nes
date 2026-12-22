@@ -20,6 +20,11 @@ type Console struct {
 	Mapper      Mapper
 	RAM         []byte
 
+	region    Region
+	timing    *regionTiming
+	palPhase  int    // PAL: CPU cycles since the last one with 4 PPU dots (0-4)
+	aheadBack []byte // RunAhead's copy of the frame being drawn
+
 	nameTables nameTableMapper // set if the mapper supplies the nametables
 	cpuWatcher cpuWriteWatcher // set if the mapper listens to PPU writes
 }
@@ -62,7 +67,49 @@ func NewConsole(path string) (*Console, error) {
 	if m, ok := mapper.(cpuWriteWatcher); ok {
 		console.cpuWatcher = m
 	}
+	console.SetRegion(detectRegion(cartridge, path))
 	return &console, nil
+}
+
+// Region returns the console's region.
+func (console *Console) Region() Region {
+	return console.region
+}
+
+// SetRegion makes the console an NTSC or a PAL one. NewConsole picks the
+// region the game was made for; change it before running, or reset after.
+func (console *Console) SetRegion(r Region) {
+	console.region = r
+	console.timing = r.timing()
+	console.PPU.timing = console.timing
+	console.APU.setTiming(console.timing)
+	if console.PPU.ScanLine > console.timing.preLine {
+		console.PPU.ScanLine = console.timing.preLine
+	}
+}
+
+// CPUFrequency is the CPU clock of the console's region, in Hz.
+func (console *Console) CPUFrequency() float64 {
+	return console.timing.cpuFrequency
+}
+
+// FrameRate is the console's frames per second.
+func (console *Console) FrameRate() float64 {
+	return console.region.FrameRate()
+}
+
+// ppuDots returns how many PPU dots the CPU cycle ending now runs: 3, or
+// on PAL 3.2 on average (4 on every fifth cycle).
+func (console *Console) ppuDots() int {
+	if !console.timing.fifthDot {
+		return 3
+	}
+	console.palPhase++
+	if console.palPhase == 5 {
+		console.palPhase = 0
+		return 4
+	}
+	return 3
 }
 
 func (console *Console) Reset() {
@@ -96,7 +143,7 @@ func (console *Console) StepFrame() int {
 }
 
 func (console *Console) StepSeconds(seconds float64) {
-	cycles := int(CPUFrequency * seconds)
+	cycles := int(console.CPUFrequency() * seconds)
 	for cycles > 0 {
 		cycles -= console.Step()
 	}
@@ -127,7 +174,7 @@ func (console *Console) SetAudioChannel(channel chan float32) {
 // fed when the emulation runs slightly off the NES's own speed.
 func (console *Console) AdjustAudioSampleRate(sampleRate float64) {
 	if sampleRate > 0 && console.APU.filterChain != nil {
-		console.APU.sampleRate = CPUFrequency / sampleRate
+		console.APU.sampleRate = console.CPUFrequency() / sampleRate
 	}
 }
 
@@ -137,7 +184,7 @@ func (console *Console) SetAudioSampleRate(sampleRate float64) {
 	}
 	if sampleRate != 0 {
 		// Convert samples per second to cpu steps per sample
-		console.APU.sampleRate = CPUFrequency / sampleRate
+		console.APU.sampleRate = console.CPUFrequency() / sampleRate
 		// Initialize filters
 		console.APU.filterChain = FilterChain{
 			HighPassFilter(float32(sampleRate), 90),
@@ -160,12 +207,19 @@ func (console *Console) RunAhead(frames int) error {
 	if err := console.Save(gob.NewEncoder(&state)); err != nil {
 		return err
 	}
+	// the frame being drawn is not part of the state, but its first dots
+	// are already drawn (StepFrame ends after the instruction that ends a
+	// frame): keep them, or the rewound frame shows the prediction's
+	back := console.PPU.back
+	console.aheadBack = append(console.aheadBack[:0], back.Pix...)
 	console.APU.muted = true
 	for i := 0; i < frames; i++ {
 		console.StepFrame()
 	}
 	console.APU.muted = false
-	return console.Load(gob.NewDecoder(&state))
+	err := console.Load(gob.NewDecoder(&state))
+	copy(console.PPU.back.Pix, console.aheadBack)
+	return err
 }
 
 func (console *Console) SaveState(filename string) error {
@@ -207,6 +261,7 @@ func (console *Console) Save(encoder *gob.Encoder) error {
 		Controllers: [2]controllerState{console.Controller1.state(), console.Controller2.state()},
 		SpriteRows:  console.PPU.spriteRows,
 		SpriteLow:   console.PPU.spriteLow,
+		PALPhase:    console.palPhase,
 	})
 	if m, ok := console.Mapper.(extraSaver); ok {
 		return m.saveExtra(encoder)
@@ -219,6 +274,7 @@ type extraState struct {
 	Controllers [2]controllerState
 	SpriteRows  [8]int
 	SpriteLow   byte
+	PALPhase    int
 }
 
 // extraSaver is implemented by mappers with state that came after the
@@ -264,6 +320,7 @@ func (console *Console) Load(decoder *gob.Decoder) error {
 	console.Controller2.setState(extra.Controllers[1])
 	console.PPU.spriteRows = extra.SpriteRows
 	console.PPU.spriteLow = extra.SpriteLow
+	console.palPhase = extra.PALPhase
 	if m, ok := console.Mapper.(extraSaver); ok {
 		m.loadExtra(decoder)
 	}

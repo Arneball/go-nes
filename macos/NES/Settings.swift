@@ -15,6 +15,17 @@ enum ScreenEffect: Int, CaseIterable, Sendable {
     var name: String { ["None", "Scanlines", "CRT", "LCD"][rawValue] }
 }
 
+/// A console's TV system: NTSC (North America, Japan) runs at 60 frames
+/// per second, PAL (Europe, Australia) at 50.
+enum Region: Int, Sendable { case ntsc, pal }
+
+/// Which console a game runs on: the one it was made for, or a fixed one.
+enum RegionSetting: Int, CaseIterable, Sendable {
+    case automatic, ntsc, pal
+
+    var name: String { ["Automatic", "NTSC (60 Hz)", "PAL (50 Hz)"][rawValue] }
+}
+
 /// The settings each emulation thread needs: how to draw the picture,
 /// and how to run the console.
 struct DisplayOptions: Sendable, Equatable {
@@ -26,6 +37,8 @@ struct DisplayOptions: Sendable, Equatable {
     var noSpriteLimit = true
     /// Show the picture a frame ahead, hiding the game's reaction delay.
     var runAhead = false
+    /// The console games run on, when opened.
+    var region = RegionSetting.automatic
 }
 
 /// What a key can do: a controller button, or turbo A/B.
@@ -137,6 +150,7 @@ final class AppSettings {
         display.cropOverscan = d.object(forKey: "cropOverscan") as? Bool ?? true
         display.noSpriteLimit = d.object(forKey: "noSpriteLimit") as? Bool ?? true
         display.runAhead = d.bool(forKey: "runAhead")
+        display.region = RegionSetting(rawValue: d.integer(forKey: "region")) ?? .automatic
         self.display = display
         volume = min(max(d.object(forKey: "volume") as? Double ?? 1, 0), 1)
         if let data = d.data(forKey: "keys"),
@@ -162,6 +176,7 @@ final class AppSettings {
         defaults.set(display.cropOverscan, forKey: "cropOverscan")
         defaults.set(display.noSpriteLimit, forKey: "noSpriteLimit")
         defaults.set(display.runAhead, forKey: "runAhead")
+        defaults.set(display.region.rawValue, forKey: "region")
         defaults.set(volume, forKey: "volume")
         if let data = try? JSONEncoder().encode(bindings) {
             defaults.set(data, forKey: "keys")

@@ -30,6 +30,7 @@ final class EmulationLoop: NSObject, CAMetalDisplayLinkDelegate, @unchecked Send
     private var console: Console?
     private var paused = false
     private var pacer = FramePacer()
+    private var consoleFrameRate = nesFrameRate
     private var refresh = RefreshEstimator()
     private var audioRing: SampleRing?
     private var audioRate = 48000.0
@@ -131,7 +132,13 @@ final class EmulationLoop: NSObject, CAMetalDisplayLinkDelegate, @unchecked Send
     func onReplaceConsole(_ next: Console?) {
         console?.close()
         console = next
-        next?.setSampleRate(audioRate)
+        switch renderer.options.region {
+        case .automatic: break
+        case .ntsc: next?.region = .ntsc
+        case .pal: next?.region = .pal
+        }
+        consoleFrameRate = next?.frameRate ?? nesFrameRate
+        next?.setSampleRate(audioRate) // after the region: it depends on the CPU clock
         next?.setRunAhead(renderer.options.runAhead ? 1 : 0)
         next?.setSpriteLimit(!renderer.options.noSpriteLimit)
         paused = false
@@ -163,7 +170,7 @@ final class EmulationLoop: NSObject, CAMetalDisplayLinkDelegate, @unchecked Send
         let presentAt = update.targetPresentationTimestamp
         let rate = refresh.update(presentationTime: presentAt)
         if let console {
-            let (frameTime, speed) = NES.frameTime(forRefresh: rate)
+            let (frameTime, speed) = NES.frameTime(forRefresh: rate, frameRate: consoleFrameRate)
             if paused {
                 pacer.restart(at: presentAt, frameTime: frameTime)
             } else {

@@ -27,18 +27,24 @@ September 2023 (`3880f34`).
   timing around the APU and OAM DMA is correct.
 - An accuracy test suite runs blargg's test ROMs and others (CPU, PPU, APU,
   timing, MMC3, mapper tests) with `go test ./nes`.
-- Expansion audio: the sound chips of the Konami VRC6, the MMC5 and the
-  Sunsoft 5B are emulated and mixed with the APU, as on a Famicom.
+- PAL consoles are emulated as well as NTSC ones: the slower CPU, 312
+  scanlines, 50 frames per second and the PAL APU timing (blargg's PAL APU
+  tests pass). A game's region comes from its NES 2.0 header or its file
+  name, as in "(Europe)"; the macOS app can also force one.
+- Expansion audio: the sound chips of the Konami VRC6 and VRC7 (an FM
+  synthesizer, from Yamaha's YM2413), the MMC5 and the Sunsoft 5B are
+  emulated and mixed with the APU, as on a Famicom.
 - Save states are complete. MMC5 state now loads correctly. The MMC3 IRQ
   watcher, the controller shift registers and some PPU sprite state are now
   saved too. Older save states still load.
 
 ### Mappers
 
-Added: MMC5 (5), MMC2 (9), MMC4 (10), Color Dreams (11), Konami VRC6 (24,
-26), Action 53 (28), BNROM/NINA-001 (34), GxROM (66), Sunsoft FME-7/5B (69),
-Irem/Jaleco 78, TxSROM (118) and UNROM variant 180. NES 2.0 headers are read, and the mappers share
-a common base. The MMC3's IRQ counter is clocked from PPU A12, as on the
+Added: MMC5 (5), MMC2 (9), MMC4 (10), Color Dreams (11), Konami VRC2 and
+VRC4 (21, 22, 23, 25), VRC6 (24, 26) and VRC7 (85), Action 53 (28),
+BNROM/NINA-001 (34), GxROM (66), Sunsoft FME-7/5B (69), Irem/Jaleco 78,
+TxSROM (118) and UNROM variant 180. NES 2.0 headers are read, submappers
+included, and the mappers share a common base. The MMC3's IRQ counter is clocked from PPU A12, as on the
 hardware.
 
 ### Native macOS app (`macos/`)
@@ -177,6 +183,7 @@ menu.
 | 7 | AxROM |
 | 9, 10 | MMC2, MMC4 |
 | 11 | Color Dreams |
+| 21, 22, 23, 25 | Konami VRC2, VRC4 |
 | 24, 26 | Konami VRC6, with its sound |
 | 28 | Action 53 |
 | 34 | BNROM / NINA-001 |
@@ -184,6 +191,7 @@ menu.
 | 66 | GxROM |
 | 69 | Sunsoft FME-7, 5A, 5B (with its sound) |
 | 78 | Irem / Jaleco 74161 |
+| 85 | Konami VRC7, with its sound |
 | 118 | TxSROM |
 | 180 | UNROM (Crazy Climber) |
 | 225 | 52/64-in-1 multicart |

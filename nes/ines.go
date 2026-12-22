@@ -20,7 +20,8 @@ type iNESFileHeader struct {
 	ROMSize  byte    // NES 2.0: upper bits of the PRG and CHR ROM sizes
 	RAMSize  byte    // NES 2.0: PRG RAM and PRG NVRAM (battery) size shifts
 	CHRRAM   byte    // NES 2.0: CHR RAM and CHR NVRAM size shifts
-	_        [4]byte // unused padding
+	Timing   byte    // NES 2.0: CPU/PPU timing (0 NTSC, 1 PAL, 2 both, 3 Dendy)
+	Unused   [3]byte // bytes 13-15
 }
 
 // nes2Size decodes a NES 2.0 RAM size shift: 0 is none, otherwise 64 << n.
@@ -60,6 +61,12 @@ func LoadNESFile(path string) (*Cartridge, error) {
 	// mapper type
 	mapper1 := header.Control1 >> 4
 	mapper2 := header.Control2 >> 4
+	if !nes2 && header.Timing|header.Unused[0]|header.Unused[1]|header.Unused[2] != 0 {
+		// bytes 12-15 should be zero in an iNES header: old tools wrote
+		// text such as "DiskDude!" over bytes 7-15, so byte 7 is not the
+		// mapper's upper bits
+		mapper2 = 0
+	}
 	mapper := mapper1 | mapper2<<4
 	var submapper byte
 	if nes2 {
@@ -126,6 +133,17 @@ func LoadNESFile(path string) (*Cartridge, error) {
 	cartridge := NewCartridge(prg, chr, mapper, mirror, battery)
 	cartridge.CHRRAM = numCHR == 0
 	cartridge.NES2 = nes2
+	switch {
+	case nes2:
+		// multi-region games run as NTSC; Dendy (a PAL famiclone) as PAL
+		cartridge.timing = [4]Region{NTSC, PAL, NTSC, PAL}[header.Timing&3]
+		cartridge.timingKnown = true
+	case header.ROMSize&1 == 1 && header.Timing == 0 && header.Unused == [3]byte{}:
+		// iNES byte 9 bit 0, trusted only in a clean header (old tools
+		// wrote text such as "DiskDude!" over bytes 7-15)
+		cartridge.timing = PAL
+		cartridge.timingKnown = true
+	}
 	cartridge.Submapper = submapper
 	if nes2 {
 		// PRG RAM size from the header; it may have none

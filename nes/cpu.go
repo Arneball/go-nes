@@ -507,7 +507,7 @@ func (cpu *CPU) write(address uint16, value byte) {
 func (cpu *CPU) endCycle() {
 	// the CPU sees the mapper's IRQ line as it was mapperIRQDelayDots
 	// dots before the sample
-	cpu.console.runPPU(3 - ppuDotsBeforeAccess - mapperIRQDelayDots)
+	cpu.console.runPPU(cpu.console.ppuDots() - ppuDotsBeforeAccess - mapperIRQDelayDots)
 	mapperIRQ := cpu.mapperIRQ
 	cpu.console.runPPU(mapperIRQDelayDots)
 	cpu.Cycles++

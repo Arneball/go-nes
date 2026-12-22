@@ -63,6 +63,15 @@ final class Console: @unchecked Sendable {
 
     var frameCount: UInt64 { nes_frame_count(handle) }
 
+    /// The console's TV system; opening a game picks the one it was made for.
+    var region: Region {
+        get { nes_region(handle) == 1 ? .pal : .ntsc }
+        set { nes_set_region(handle, newValue == .pal ? 1 : 0) }
+    }
+
+    /// Frames per second: about 60.1 (NTSC) or 50.0 (PAL).
+    var frameRate: Double { nes_frame_rate(handle) }
+
     /// Copies the last finished frame, 256x240 RGBA, to `pixels`.
     func copyFrame(to pixels: UnsafeMutablePointer<UInt8>) {
         nes_copy_frame(handle, pixels)
