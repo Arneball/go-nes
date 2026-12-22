@@ -75,6 +75,13 @@ type voicePath struct {
 	changed  bool          // feed every channel at the next cycle
 	lowpass  [3][4]float32 // two one-pole stages each: pulse 1, pulse 2, noise
 	triangle float32       // the smooth triangle's fade, 0 to 1
+
+	// the sound set, for Custom voices
+	sound        SoundSet
+	triangleWave *waveTables
+	pulseWaves   [4]*waveTables
+	pulseVolume  [2]float32 // the pulses' smoothed volumes
+	phase        [3]float64 // oscillators: pulse 1, pulse 2, triangle
 }
 
 // setVoices switches voices, between output paths if needed, without a
@@ -82,6 +89,9 @@ type voicePath struct {
 func (apu *APU) setVoices(v Voices) {
 	p := &apu.voice
 	on := v != Voices{}
+	if p.triangleWave == nil {
+		apu.setSoundSet(DefaultSoundSet())
+	}
 	switch {
 	case on && !p.on:
 		levels := apu.levels()
@@ -146,7 +156,9 @@ func (apu *APU) voiceSample(i int64) (left, right float32) {
 		level[k] = p.channels[k].take(i)
 	}
 	voice := level
-	if v := p.voices.Pulse; v != PulseOriginal {
+	if p.voices.Pulse == PulseCustom {
+		voice[0], voice[1] = apu.customPulse(0, rate), apu.customPulse(1, rate)
+	} else if v := p.voices.Pulse; v != PulseOriginal {
 		mult := float32(4)
 		if v == PulseWarm {
 			mult = 2
@@ -165,9 +177,15 @@ func (apu *APU) voiceSample(i int64) (left, right float32) {
 			target = 1
 		}
 		p.triangle += (target - p.triangle) * float32(1-math.Exp(-1/(triangleFade*rate)))
-		voice[2] = apu.triangleVoice(v == TriangleSine) * p.triangle
+		if v == TriangleCustom {
+			voice[2] = apu.customTriangle(rate) * p.triangle
+		} else {
+			voice[2] = apu.triangleVoice(v == TriangleSine) * p.triangle
+		}
 	}
-	if p.voices.Noise == NoiseSoft {
+	if p.voices.Noise == NoiseCustom {
+		voice[3] = apu.customNoise(level[3], rate)
+	} else if p.voices.Noise == NoiseSoft {
 		clock := apu.timing.cpuFrequency / float64(max(apu.noise.timerPeriod, 1))
 		cutoff := min(max(clock/4, 200), noiseSoftMaxCutoff)
 		// make up some of the power the filter takes: noise is spread
@@ -215,12 +233,7 @@ func lowpass(state *[4]float32, x float32, cutoff, rate float64) float32 {
 // from where its sequencer is in its 32 steps. Stopped, it holds its
 // place, as the hardware's staircase does.
 func (apu *APU) triangleVoice(sine bool) float32 {
-	t := &apu.triangle
-	// position in steps: the step, plus how far the timer is through it
-	x := float64(t.dutyValue) + 0.5
-	if t.lengthValue > 0 && t.counterValue > 0 {
-		x = float64(t.dutyValue) + float64(t.timerPeriod-t.timerValue)/float64(t.timerPeriod+1)
-	}
+	x := apu.trianglePosition()
 	if sine {
 		// peaks between steps 31 and 0, as the staircase's two 15s do
 		return float32(7.5 + triangleSineAmplitude*math.Cos(2*math.Pi*x/32))
@@ -231,4 +244,20 @@ func (apu *APU) triangleVoice(sine bool) float32 {
 	a := float32(y - k)
 	i := (int(k) + 32) % 32
 	return float32(triangleTable[i])*(1-a) + float32(triangleTable[(i+1)%32])*a
+}
+
+// trianglePosition is where the triangle's sequencer is, in steps (0 to
+// 32): the step, plus how far the timer is through it. Stopped, it is the
+// middle of its step.
+func (apu *APU) trianglePosition() float64 {
+	t := &apu.triangle
+	if t.lengthValue > 0 && t.counterValue > 0 {
+		return float64(t.dutyValue) + float64(t.timerPeriod-t.timerValue)/float64(t.timerPeriod+1)
+	}
+	return float64(t.dutyValue) + 0.5
+}
+
+// SetSoundSet changes the design Custom voices play.
+func (console *Console) SetSoundSet(s SoundSet) {
+	console.APU.setSoundSet(s)
 }

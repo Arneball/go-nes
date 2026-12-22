@@ -29,20 +29,20 @@ enum RegionSetting: Int, CaseIterable, Sendable {
 
 /// How the triangle channel (usually the bass) sounds.
 enum TriangleVoice: Int, CaseIterable, Sendable {
-    case original, smooth, sine
-    var name: String { ["Original", "Smooth", "Sine"][rawValue] }
+    case original, smooth, sine, custom
+    var name: String { ["Original", "Smooth", "Sine", "Custom"][rawValue] }
 }
 
 /// How the two pulse channels (melody and harmony) sound.
 enum PulseVoice: Int, CaseIterable, Sendable {
-    case original, soft, warm
-    var name: String { ["Original", "Soft", "Warm"][rawValue] }
+    case original, soft, warm, custom
+    var name: String { ["Original", "Soft", "Warm", "Custom"][rawValue] }
 }
 
 /// How the noise channel (drums and effects) sounds.
 enum NoiseVoice: Int, CaseIterable, Sendable {
-    case original, soft
-    var name: String { ["Original", "Soft"][rawValue] }
+    case original, soft, custom
+    var name: String { ["Original", "Soft", "Custom"][rawValue] }
 }
 
 /// The settings each emulation thread needs: how to draw the picture,
@@ -63,6 +63,8 @@ struct DisplayOptions: Sendable, Equatable {
     var triangleVoice = TriangleVoice.original
     var pulseVoice = PulseVoice.original
     var noiseVoice = NoiseVoice.original
+    /// What Custom voices play, from the Sound Designer.
+    var soundSet = SoundSet.console
 }
 
 /// What a key can do: a controller button, or turbo A/B.
@@ -179,6 +181,11 @@ final class AppSettings {
         display.triangleVoice = TriangleVoice(rawValue: d.integer(forKey: "triangleVoice")) ?? .original
         display.pulseVoice = PulseVoice(rawValue: d.integer(forKey: "pulseVoice")) ?? .original
         display.noiseVoice = NoiseVoice(rawValue: d.integer(forKey: "noiseVoice")) ?? .original
+        if let data = d.data(forKey: "soundSet"),
+           let saved = try? JSONDecoder().decode(SoundSet.self, from: data),
+           saved.pulse.count == 4 {
+            display.soundSet = saved
+        }
         self.display = display
         volume = min(max(d.object(forKey: "volume") as? Double ?? 1, 0), 1)
         if let data = d.data(forKey: "keys"),
@@ -209,6 +216,9 @@ final class AppSettings {
         defaults.set(display.triangleVoice.rawValue, forKey: "triangleVoice")
         defaults.set(display.pulseVoice.rawValue, forKey: "pulseVoice")
         defaults.set(display.noiseVoice.rawValue, forKey: "noiseVoice")
+        if let data = try? JSONEncoder().encode(display.soundSet) {
+            defaults.set(data, forKey: "soundSet")
+        }
         defaults.set(volume, forKey: "volume")
         if let data = try? JSONEncoder().encode(bindings) {
             defaults.set(data, forKey: "keys")

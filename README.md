@@ -45,6 +45,13 @@ September 2023 (`3880f34`).
   of its buzzy 32-step staircase, the pulses can be softened with a filter
   that follows each note, and the noise drums can be softened. Original is
   the default and is exactly the console's sound.
+- A Sound Designer (macOS app, Window menu) shapes your own voices: the
+  bass and each pulse duty get a waveform built from 16 harmonic bars,
+  starting from presets (sine, sawtooth, organ, flute, brass, the
+  console's own waves and more), and the drums get tone and level
+  controls. Designs play band-limited, follow the game's notes and volume,
+  and are heard live in running games; a test phrase plays them on their
+  own.
 - The noise channel plays at its correct pitch: its shift register was
   clocked at about half the rate the period table gives.
 - Expansion audio: the sound chips of the Konami VRC6 and VRC7 (an FM
