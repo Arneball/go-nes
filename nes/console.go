@@ -179,6 +179,12 @@ func (console *Console) SetStereoWidth(width float64) {
 	console.APU.mixer.setWidth(float32(min(max(width, 0), 1)))
 }
 
+// SetVoices changes how the sound channels sound; the zero Voices (all
+// Original) is the console's own sound.
+func (console *Console) SetVoices(v Voices) {
+	console.APU.setVoices(v)
+}
+
 // AdjustAudioSampleRate changes how many samples per emulated second the
 // APU produces, without resetting its filters, to keep the audio output
 // fed when the emulation runs slightly off the NES's own speed.

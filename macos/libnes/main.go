@@ -208,6 +208,19 @@ func nes_set_stereo_width(h C.uintptr_t, width C.double) {
 	get(h).console.SetStereoWidth(float64(width))
 }
 
+// nes_set_voices sets how the sound channels sound: triangle 0 original,
+// 1 smooth, 2 sine; pulses 0 original, 1 soft, 2 warm; noise 0 original,
+// 1 soft.
+//
+//export nes_set_voices
+func nes_set_voices(h C.uintptr_t, triangle, pulse, noise C.int) {
+	get(h).console.SetVoices(nes.Voices{
+		Triangle: nes.TriangleVoice(min(max(triangle, 0), 2)),
+		Pulse:    nes.PulseVoice(min(max(pulse, 0), 2)),
+		Noise:    nes.NoiseVoice(min(max(noise, 0), 1)),
+	})
+}
+
 // nes_read_audio moves up to max stereo frames produced so far to dst, as
 // interleaved left and right samples (2 * max floats), and returns how
 // many frames it moved.

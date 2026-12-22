@@ -40,6 +40,11 @@ September 2023 (`3880f34`).
   tones (aliasing drops from -9 dB to -69 dB on a high pulse note). The
   output is stereo, with the channels placed apart by an adjustable width;
   at 0 it is the console's mono mix.
+- Voice options reshape how the channels sound without changing what the
+  games do: the triangle bass can be a smooth triangle or a sine instead
+  of its buzzy 32-step staircase, the pulses can be softened with a filter
+  that follows each note, and the noise drums can be softened. Original is
+  the default and is exactly the console's sound.
 - The noise channel plays at its correct pitch: its shift register was
   clocked at about half the rate the period table gives.
 - Expansion audio: the sound chips of the Konami VRC6 and VRC7 (an FM

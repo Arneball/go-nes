@@ -59,24 +59,39 @@ private struct SoundSettings: View {
 
     var body: some View {
         Form {
-            LabeledContent("Volume") {
-                HStack {
-                    Image(systemName: "speaker.fill").foregroundStyle(.secondary)
-                    Slider(value: $settings.volume, in: 0...1)
-                    Image(systemName: "speaker.wave.3.fill").foregroundStyle(.secondary)
+            Section {
+                LabeledContent("Volume") {
+                    HStack {
+                        Image(systemName: "speaker.fill").foregroundStyle(.secondary)
+                        Slider(value: $settings.volume, in: 0...1)
+                        Image(systemName: "speaker.wave.3.fill").foregroundStyle(.secondary)
+                    }
                 }
-            }
-            Text("Only the active window's game is heard.")
-                .foregroundStyle(.secondary)
-            LabeledContent("Stereo") {
-                HStack {
-                    Text("Mono").foregroundStyle(.secondary)
-                    Slider(value: $settings.display.stereoWidth, in: 0...1)
-                    Text("Wide").foregroundStyle(.secondary)
+                Text("Only the active window's game is heard.")
+                    .foregroundStyle(.secondary)
+                LabeledContent("Stereo") {
+                    HStack {
+                        Text("Mono").foregroundStyle(.secondary)
+                        Slider(value: $settings.display.stereoWidth, in: 0...1)
+                        Text("Wide").foregroundStyle(.secondary)
+                    }
                 }
+                Text("The NES has one sound output. Stereo places its two pulse channels apart, the drums slightly to the sides, and the bass in the middle.")
+                    .foregroundStyle(.secondary)
             }
-            Text("The NES has one sound output. Stereo places its two pulse channels apart, the drums slightly to the sides, and the bass in the middle.")
-                .foregroundStyle(.secondary)
+            Section("Voices") {
+                Picker("Bass (triangle)", selection: $settings.display.triangleVoice) {
+                    ForEach(TriangleVoice.allCases, id: \.self) { Text($0.name).tag($0) }
+                }
+                Picker("Melody (pulses)", selection: $settings.display.pulseVoice) {
+                    ForEach(PulseVoice.allCases, id: \.self) { Text($0.name).tag($0) }
+                }
+                Picker("Drums (noise)", selection: $settings.display.noiseVoice) {
+                    ForEach(NoiseVoice.allCases, id: \.self) { Text($0.name).tag($0) }
+                }
+                Text("Reshapes how each channel sounds; games play the same. Smooth and Sine round off the buzzy bass, Soft and Warm take the edge off the melody, and Soft calms harsh drums. Original is the console's own sound.")
+                    .foregroundStyle(.secondary)
+            }
         }
         .formStyle(.grouped)
     }

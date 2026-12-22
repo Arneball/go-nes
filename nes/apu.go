@@ -65,6 +65,8 @@ type APU struct {
 	left, right bandLimiter
 	filters     [2]FilterChain
 	mixer       mixer
+	voice       voicePath  // the output path while voices are reshaped
+	lastMix     [2]float32 // the last sample, before the filters
 	pulse1      Pulse
 	pulse2      Pulse
 	triangle    Triangle
@@ -141,7 +143,11 @@ func (apu *APU) Step() {
 	apu.triangle.length.apply(&apu.triangle.lengthValue, &apu.triangle.lengthEnabled)
 	apu.noise.length.apply(&apu.noise.lengthValue, &apu.noise.lengthEnabled)
 	if apu.sampleRate > 0 && !apu.muted {
-		apu.mix()
+		if apu.voice.on {
+			apu.feedVoices()
+		} else {
+			apu.mix()
+		}
 		apu.sampleTime += 1 / apu.sampleRate
 		for apu.nextSample < int64(apu.sampleTime) {
 			apu.sendSample()
@@ -155,6 +161,10 @@ func (apu *APU) startSamples(rate, sampleRate float64) {
 	apu.sampleRate = rate
 	apu.sampleTime, apu.nextSample = 0, 0
 	apu.left, apu.right = bandLimiter{}, bandLimiter{}
+	apu.voice.channels = [6]bandLimiter{}
+	apu.voice.lowpass = [3][4]float32{}
+	apu.voice.triangle = 0
+	apu.voice.changed = true
 	for i := range apu.filters {
 		apu.filters[i] = FilterChain{
 			HighPassFilter(float32(sampleRate), 90),
@@ -168,10 +178,14 @@ func (apu *APU) startSamples(rate, sampleRate float64) {
 func (apu *APU) sendSample() {
 	i := apu.nextSample
 	apu.nextSample++
-	sample := [2]float32{
-		apu.filters[0].Step(apu.left.take(i)),
-		apu.filters[1].Step(apu.right.take(i)),
+	var l, r float32
+	if apu.voice.on {
+		l, r = apu.voiceSample(i)
+	} else {
+		l, r = apu.left.take(i), apu.right.take(i)
 	}
+	apu.lastMix = [2]float32{l, r}
+	sample := [2]float32{apu.filters[0].Step(l), apu.filters[1].Step(r)}
 	select {
 	case apu.channel <- sample:
 	default:
@@ -1108,4 +1122,21 @@ func (m *mixer) mix(levels [5]byte, exp float32) (left, right float32) {
 		right += lin[i] * scale[i] * m.gains[1][i]
 	}
 	return left + exp*m.gains[0][5], right + exp*m.gains[1][5]
+}
+
+// mixParts pans and sums the channels' parts of the output: pulse 1,
+// pulse 2, triangle, noise, DMC, expansion sound.
+func (m *mixer) mixParts(parts [6]float32) (left, right float32) {
+	if !m.stereo {
+		var mono float32
+		for _, v := range parts {
+			mono += v
+		}
+		return mono, mono
+	}
+	for k, v := range parts {
+		left += v * m.gains[0][k]
+		right += v * m.gains[1][k]
+	}
+	return left, right
 }

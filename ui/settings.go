@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+
+	"github.com/fogleman/nes/nes"
 )
 
 // Upscalers
@@ -34,6 +36,9 @@ type Settings struct {
 	Volume   float64 `json:"volume"`
 	// how far apart the sound channels are placed: 0 mono, 1 widest
 	Stereo float64 `json:"stereo"`
+	// smooth bass, soft melody and drums (nes.Voices), instead of the
+	// console's own sound
+	EnhancedVoices bool `json:"enhanced_voices"`
 	// CropOverscan hides the top and bottom 8 rows, which a TV cut off.
 	CropOverscan bool `json:"crop_overscan"`
 	// Keys are the keyboard bindings of players 1 and 2.
@@ -81,4 +86,12 @@ func (s *Settings) Save() error {
 		return err
 	}
 	return os.WriteFile(path, data, 0644)
+}
+
+// voices returns the sound voices the settings choose.
+func (s *Settings) voices() nes.Voices {
+	if s.EnhancedVoices {
+		return nes.Voices{Triangle: nes.TriangleSmooth, Pulse: nes.PulseSoft, Noise: nes.NoiseSoft}
+	}
+	return nes.Voices{}
 }
