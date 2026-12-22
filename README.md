@@ -147,6 +147,10 @@ Or build a binary once and run that:
 Without an argument, it shows the ROMs in the current directory. The first
 build takes a minute while GLFW compiles; later ones are quick.
 
+The Makefile wraps these and the other common tasks: `make` lists its
+targets, such as `make run ROM=path/to/roms`, `make test` and `make app`
+(the macOS app).
+
 ## GLFW controls
 
 Two players can play on one keyboard. Both players' keys can be changed in
