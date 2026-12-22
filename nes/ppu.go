@@ -10,7 +10,7 @@ type PPU struct {
 	console *Console // reference to parent object
 
 	Cycle    int    // 0-340
-	ScanLine int    // 0-261, 0-239=visible, 240=post, 241-260=vblank, 261=pre
+	ScanLine int    // 0-239 visible, then idle until timing.vblankLine (241, Dendy 291), vblank, and timing.preLine (261, PAL and Dendy 311) pre-render
 	Frame    uint64 // frame counter
 
 	// storage variables
@@ -45,6 +45,7 @@ type PPU struct {
 
 	// whether rendering was enabled when the odd-frame dot skip is decided
 	skipOddDot bool
+	timing     *regionTiming
 
 	// dot on which sprite evaluation sets the overflow flag on this
 	// scanline, or -1
@@ -111,7 +112,7 @@ type PPU struct {
 }
 
 func NewPPU(console *Console) *PPU {
-	ppu := PPU{Memory: NewPPUMemory(console), console: console}
+	ppu := PPU{Memory: NewPPUMemory(console), console: console, timing: &ntscTiming}
 	ppu.front = image.NewRGBA(image.Rect(0, 0, 256, 240))
 	ppu.back = image.NewRGBA(image.Rect(0, 0, 256, 240))
 	ppu.Reset()
@@ -357,7 +358,7 @@ func (ppu *PPU) readStatus() byte {
 	// being set: one dot before, the flag reads clear and is never set
 	// this frame; on the dot it is set or the next, it reads set but no
 	// NMI happens
-	if ppu.ScanLine == 241 {
+	if ppu.ScanLine == ppu.timing.vblankLine {
 		switch ppu.Cycle {
 		case 0:
 			ppu.suppressVBL = true
@@ -465,7 +466,7 @@ func (ppu *PPU) writeData(value byte) {
 // rendering after v changes through $2006 or $2007.
 func (ppu *PPU) idleAddress() {
 	rendering := ppu.flagShowBackground != 0 || ppu.flagShowSprites != 0
-	if rendering && (ppu.ScanLine < 240 || ppu.ScanLine == 261) {
+	if rendering && (ppu.ScanLine < 240 || ppu.ScanLine == ppu.timing.preLine) {
 		return
 	}
 	if ppu.busHook != nil {
@@ -860,11 +861,11 @@ func (ppu *PPU) tick() {
 		}
 	}
 
-	if ppu.ScanLine == 261 && ppu.Cycle == skipCheckDot {
+	if ppu.ScanLine == ppu.timing.preLine && ppu.Cycle == skipCheckDot && ppu.timing.oddFrameSkip {
 		ppu.skipOddDot = ppu.flagShowBackground != 0 || ppu.flagShowSprites != 0
 	}
 	if ppu.skipOddDot {
-		if ppu.f == 1 && ppu.ScanLine == 261 && ppu.Cycle == 339 {
+		if ppu.f == 1 && ppu.ScanLine == ppu.timing.preLine && ppu.Cycle == 339 {
 			ppu.Cycle = 0
 			ppu.ScanLine = 0
 			ppu.Frame++
@@ -876,7 +877,7 @@ func (ppu *PPU) tick() {
 	if ppu.Cycle > 340 {
 		ppu.Cycle = 0
 		ppu.ScanLine++
-		if ppu.ScanLine > 261 {
+		if ppu.ScanLine > ppu.timing.preLine {
 			ppu.ScanLine = 0
 			ppu.Frame++
 			ppu.f ^= 1
@@ -889,7 +890,7 @@ func (ppu *PPU) Step() {
 	ppu.tick()
 
 	renderingEnabled := ppu.flagShowBackground != 0 || ppu.flagShowSprites != 0
-	preLine := ppu.ScanLine == 261
+	preLine := ppu.ScanLine == ppu.timing.preLine
 	visibleLine := ppu.ScanLine < 240
 	// postLine := ppu.ScanLine == 240
 	renderLine := preLine || visibleLine
@@ -966,7 +967,7 @@ func (ppu *PPU) Step() {
 	}
 
 	// vblank logic
-	if ppu.ScanLine == 241 && ppu.Cycle == 1 {
+	if ppu.ScanLine == ppu.timing.vblankLine && ppu.Cycle == 1 {
 		ppu.setVerticalBlank()
 	}
 	if preLine && ppu.Cycle == 1 {

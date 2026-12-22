@@ -106,7 +106,7 @@ func (view *GameView) Update(t, dt float64) {
 	}
 
 	view.updateControllers()
-	frameTime, speed := frameTimeFor(view.director.refresh)
+	frameTime, speed := frameTimeFor(view.director.refresh, view.console.FrameRate())
 	n, next := view.pacer.frames(t, frameTime)
 	view.director.wakeAt = next
 	for range n {

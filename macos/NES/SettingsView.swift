@@ -43,6 +43,12 @@ private struct DisplaySettings: View {
                 Text("Reduce sprite flicker")
                 Text("Draws every sprite on a line. The NES draws only 8, so games flicker sprites when more share a line; a few games use the limit on purpose.")
             }
+            Picker(selection: $settings.display.region) {
+                ForEach(RegionSetting.allCases, id: \.self) { Text($0.name) }
+            } label: {
+                Text("Region")
+                Text("European games are made for PAL consoles, which run at 50 frames per second. Automatic uses the console each game was made for. Applies to games you open next.")
+            }
         }
         .formStyle(.grouped)
     }

@@ -74,6 +74,7 @@ type APU struct {
 	resetDelay  int  // CPU cycles until a $4017 write resets the sequencer
 	filterChain FilterChain
 	expansion   expansionAudio // the cartridge's sound chip, if any
+	timing      *regionTiming
 }
 
 func NewAPU(console *Console) *APU {
@@ -84,8 +85,17 @@ func NewAPU(console *Console) *APU {
 	apu.pulse2.channel = 2
 	apu.framePeriod = 4
 	apu.dmc.cpu = console.CPU
+	apu.setTiming(&ntscTiming)
 	apu.dmc.tickPeriod = dmcTable[0]
 	return &apu
+}
+
+// setTiming switches the APU to a region's timing. The noise and DMC
+// periods already set keep their values until they are written again.
+func (apu *APU) setTiming(t *regionTiming) {
+	apu.timing = t
+	apu.noise.table = t.noise
+	apu.dmc.table = t.dmc
 }
 
 func (apu *APU) Save(encoder *gob.Encoder) error {
@@ -122,6 +132,11 @@ func (apu *APU) Step() {
 	apu.cycle++
 	apu.stepTimer()
 	apu.stepFrameCounter()
+	// length counter writes take effect after the sequencer clocked them
+	apu.pulse1.length.apply(&apu.pulse1.lengthValue, &apu.pulse1.lengthEnabled)
+	apu.pulse2.length.apply(&apu.pulse2.lengthValue, &apu.pulse2.lengthEnabled)
+	apu.triangle.length.apply(&apu.triangle.lengthValue, &apu.triangle.lengthEnabled)
+	apu.noise.length.apply(&apu.noise.lengthValue, &apu.noise.lengthEnabled)
 	if apu.sampleRate > 0 && !apu.muted {
 		apu.sampleClock++
 		if apu.sampleClock >= apu.sampleRate {
@@ -169,31 +184,32 @@ func (apu *APU) stepFrameCounter() {
 		}
 	}
 	apu.frameCycle++
+	t := apu.timing
 	switch apu.frameCycle {
-	case frameStep1, frameStep3:
+	case t.frameStep1, t.frameStep3:
 		apu.quarterFrame()
-	case frameStep2:
+	case t.frameStep2:
 		apu.quarterFrame()
 		apu.halfFrame()
 	}
 	if apu.framePeriod == 4 {
 		switch apu.frameCycle {
-		case frameStep4 - 1:
+		case t.frameStep4 - 1:
 			apu.setFrameIRQ()
-		case frameStep4:
+		case t.frameStep4:
 			apu.quarterFrame()
 			apu.halfFrame()
 			apu.setFrameIRQ()
-		case frameLength4:
+		case t.frameLength4:
 			apu.setFrameIRQ()
 			apu.frameCycle = 0
 		}
 	} else {
 		switch apu.frameCycle {
-		case frameStep5:
+		case t.frameStep5:
 			apu.quarterFrame()
 			apu.halfFrame()
-		case frameLength5:
+		case t.frameLength5:
 			apu.frameCycle = 0
 		}
 	}
@@ -388,9 +404,42 @@ const (
 	frameResetDelayOdd  = 5
 )
 
+// lengthWrite holds a CPU write to a channel's length counter (its halt
+// flag, or a reload) until the end of the CPU cycle. The frame sequencer
+// clocks the counter first: a halt changed in the cycle it is clocked
+// applies after the clock, and a reload written while the clock decrements
+// the counter is lost (pal_apu_tests 10 and 11).
+type lengthWrite struct {
+	haltSet    bool
+	halt       bool
+	reloadSet  bool
+	reloadTo   byte
+	reloadFrom byte // the counter's value when the reload was written
+}
+
+func (w *lengthWrite) setHalt(halt bool) {
+	w.haltSet, w.halt = true, halt
+}
+
+func (w *lengthWrite) reload(index, current byte) {
+	w.reloadSet, w.reloadTo, w.reloadFrom = true, lengthTable[index], current
+}
+
+// apply makes the writes of this cycle take effect, after the clock.
+func (w *lengthWrite) apply(length *byte, enabled *bool) {
+	if w.reloadSet && *length == w.reloadFrom {
+		*length = w.reloadTo // not clocked in this cycle
+	}
+	if w.haltSet {
+		*enabled = !w.halt
+	}
+	*w = lengthWrite{}
+}
+
 // Pulse
 
 type Pulse struct {
+	length          lengthWrite
 	enabled         bool
 	channel         byte
 	lengthEnabled   bool
@@ -466,7 +515,7 @@ func (p *Pulse) Load(decoder *gob.Decoder) error {
 
 func (p *Pulse) writeControl(value byte) {
 	p.dutyMode = (value >> 6) & 3
-	p.lengthEnabled = (value>>5)&1 == 0
+	p.length.setHalt(value&0x20 != 0)
 	p.envelopeLoop = (value>>5)&1 == 1
 	p.envelopeEnabled = (value>>4)&1 == 0
 	p.envelopePeriod = value & 15
@@ -488,7 +537,7 @@ func (p *Pulse) writeTimerLow(value byte) {
 
 func (p *Pulse) writeTimerHigh(value byte) {
 	if p.enabled {
-		p.lengthValue = lengthTable[value>>3]
+		p.length.reload(value>>3, p.lengthValue)
 	}
 	p.timerPeriod = (p.timerPeriod & 0x00FF) | (uint16(value&7) << 8)
 	p.envelopeStart = true
@@ -582,6 +631,7 @@ func (p *Pulse) output() byte {
 // Triangle
 
 type Triangle struct {
+	length        lengthWrite
 	enabled       bool
 	lengthEnabled bool
 	lengthValue   byte
@@ -620,7 +670,7 @@ func (t *Triangle) Load(decoder *gob.Decoder) error {
 }
 
 func (t *Triangle) writeControl(value byte) {
-	t.lengthEnabled = (value>>7)&1 == 0
+	t.length.setHalt(value&0x80 != 0)
 	t.counterPeriod = value & 0x7F
 }
 
@@ -630,7 +680,7 @@ func (t *Triangle) writeTimerLow(value byte) {
 
 func (t *Triangle) writeTimerHigh(value byte) {
 	if t.enabled {
-		t.lengthValue = lengthTable[value>>3]
+		t.length.reload(value>>3, t.lengthValue)
 	}
 	t.timerPeriod = (t.timerPeriod & 0x00FF) | (uint16(value&7) << 8)
 	t.timerValue = t.timerPeriod
@@ -684,6 +734,8 @@ func (t *Triangle) output() byte {
 // Noise
 
 type Noise struct {
+	length          lengthWrite
+	table           []uint16 // periods, by region
 	enabled         bool
 	mode            bool
 	shiftRegister   uint16
@@ -737,7 +789,7 @@ func (n *Noise) Load(decoder *gob.Decoder) error {
 }
 
 func (n *Noise) writeControl(value byte) {
-	n.lengthEnabled = (value>>5)&1 == 0
+	n.length.setHalt(value&0x20 != 0)
 	n.envelopeLoop = (value>>5)&1 == 1
 	n.envelopeEnabled = (value>>4)&1 == 0
 	n.envelopePeriod = value & 15
@@ -747,12 +799,12 @@ func (n *Noise) writeControl(value byte) {
 
 func (n *Noise) writePeriod(value byte) {
 	n.mode = value&0x80 == 0x80
-	n.timerPeriod = noiseTable[value&0x0F]
+	n.timerPeriod = n.table[value&0x0F]
 }
 
 func (n *Noise) writeLength(value byte) {
 	if n.enabled {
-		n.lengthValue = lengthTable[value>>3]
+		n.length.reload(value>>3, n.lengthValue)
 	}
 	n.envelopeStart = true
 }
@@ -818,6 +870,7 @@ func (n *Noise) output() byte {
 // DMC
 
 type DMC struct {
+	table          []uint16 // rates, by region
 	cpu            *CPU
 	enabled        bool
 	value          byte
@@ -874,7 +927,7 @@ func (d *DMC) writeControl(value byte) {
 		d.interrupt = false
 	}
 	d.loop = value&0x40 == 0x40
-	d.tickPeriod = dmcTable[value&0x0F]
+	d.tickPeriod = d.table[value&0x0F]
 }
 
 func (d *DMC) writeValue(value byte) {

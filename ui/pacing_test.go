@@ -4,6 +4,8 @@ import (
 	"math"
 	"math/rand"
 	"testing"
+
+	"github.com/fogleman/nes/nes"
 )
 
 func TestFrameTimeFor(t *testing.T) {
@@ -11,7 +13,7 @@ func TestFrameTimeFor(t *testing.T) {
 		refresh  float64
 		perFrame int // refreshes per frame, 0 for the NES's own rate
 	}{{60, 1}, {59.94, 1}, {120, 2}, {119.88, 2}, {240, 4}, {50, 0}, {75, 0}, {144, 0}, {0, 0}} {
-		frameTime, speed := frameTimeFor(c.refresh)
+		frameTime, speed := frameTimeFor(c.refresh, nesFrameRate)
 		want := 1 / nesFrameRate
 		if c.perFrame > 0 {
 			want = float64(c.perFrame) / c.refresh
@@ -21,6 +23,23 @@ func TestFrameTimeFor(t *testing.T) {
 		}
 		if got := speed * frameTime * nesFrameRate; math.Abs(got-1) > 1e-12 {
 			t.Errorf("%v Hz: speed %v does not match frame time", c.refresh, speed)
+		}
+	}
+}
+
+func TestFrameTimeForPAL(t *testing.T) {
+	pal := nes.PAL.FrameRate()
+	for _, c := range []struct {
+		refresh  float64
+		perFrame int // refreshes per frame, 0 for the console's own rate
+	}{{50, 1}, {100, 2}, {60, 0}, {120, 0}, {0, 0}} {
+		frameTime, _ := frameTimeFor(c.refresh, pal)
+		want := 1 / pal
+		if c.perFrame > 0 {
+			want = float64(c.perFrame) / c.refresh
+		}
+		if math.Abs(frameTime-want) > 1e-12 {
+			t.Errorf("PAL at %v Hz: frame time %v, want %v", c.refresh, frameTime, want)
 		}
 	}
 }
