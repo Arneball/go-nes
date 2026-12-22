@@ -35,7 +35,7 @@ const (
 type session struct {
 	console  *nes.Console
 	hash     string
-	audio    chan float32
+	audio    chan [2]float32
 	runAhead int // frames shown ahead of the game
 }
 
@@ -74,7 +74,7 @@ func nes_open(path *C.char, errbuf *C.char, errsize C.int) C.uintptr_t {
 	s := &session{
 		console: console,
 		hash:    fmt.Sprintf("%x", md5.Sum(data)),
-		audio:   make(chan float32, 48000),
+		audio:   make(chan [2]float32, 48000),
 	}
 	console.SetAudioChannel(s.audio)
 	s.load(-1)
@@ -200,18 +200,27 @@ func nes_adjust_sample_rate(h C.uintptr_t, rate C.double) {
 	get(h).console.AdjustAudioSampleRate(float64(rate))
 }
 
-// nes_read_audio moves up to max mono samples produced so far to dst and
-// returns how many it moved.
+// nes_set_stereo_width spreads the sound channels across the stereo
+// field: 0 is mono, as on the console, 1 the widest.
+//
+//export nes_set_stereo_width
+func nes_set_stereo_width(h C.uintptr_t, width C.double) {
+	get(h).console.SetStereoWidth(float64(width))
+}
+
+// nes_read_audio moves up to max stereo frames produced so far to dst, as
+// interleaved left and right samples (2 * max floats), and returns how
+// many frames it moved.
 //
 //export nes_read_audio
 func nes_read_audio(h C.uintptr_t, dst *C.float, max C.int) C.int {
-	out := unsafe.Slice((*float32)(unsafe.Pointer(dst)), int(max))
+	out := unsafe.Slice((*float32)(unsafe.Pointer(dst)), 2*int(max))
 	ch := get(h).audio
 	n := 0
-	for n < len(out) {
+	for n < int(max) {
 		select {
 		case v := <-ch:
-			out[n] = v
+			out[2*n], out[2*n+1] = v[0], v[1]
 			n++
 		default:
 			return C.int(n)

@@ -32,6 +32,8 @@ type Settings struct {
 	Effect   int     `json:"effect"`
 	Colorize bool    `json:"colorize"`
 	Volume   float64 `json:"volume"`
+	// how far apart the sound channels are placed: 0 mono, 1 widest
+	Stereo float64 `json:"stereo"`
 	// CropOverscan hides the top and bottom 8 rows, which a TV cut off.
 	CropOverscan bool `json:"crop_overscan"`
 	// Keys are the keyboard bindings of players 1 and 2.
@@ -43,7 +45,7 @@ func settingsPath() string {
 }
 
 func defaultSettings() *Settings {
-	return &Settings{Upscaler: UpscalerSharp, Effect: EffectNone, Volume: 1, CropOverscan: true,
+	return &Settings{Upscaler: UpscalerSharp, Effect: EffectNone, Volume: 1, Stereo: 0.5, CropOverscan: true,
 		Keys: defaultKeys}
 }
 
@@ -65,6 +67,7 @@ func LoadSettings() *Settings {
 		s.Effect = EffectNone
 	}
 	s.Volume = min(max(s.Volume, 0), 1)
+	s.Stereo = min(max(s.Stereo, 0), 1)
 	return s
 }
 

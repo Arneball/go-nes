@@ -68,6 +68,15 @@ private struct SoundSettings: View {
             }
             Text("Only the active window's game is heard.")
                 .foregroundStyle(.secondary)
+            LabeledContent("Stereo") {
+                HStack {
+                    Text("Mono").foregroundStyle(.secondary)
+                    Slider(value: $settings.display.stereoWidth, in: 0...1)
+                    Text("Wide").foregroundStyle(.secondary)
+                }
+            }
+            Text("The NES has one sound output. Stereo places its two pulse channels apart, the drums slightly to the sides, and the bass in the middle.")
+                .foregroundStyle(.secondary)
         }
         .formStyle(.grouped)
     }
